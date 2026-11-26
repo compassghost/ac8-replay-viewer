@@ -42,7 +42,7 @@
   <div class="card safe"><b>Your replays stay on your computer.</b> Saves are converted by scripts you can read (Python standard library only), either in your browser or natively, and nothing is uploaded. A content security policy in the page blocks requests to any other site. Don't send your <code>.sav</code> files to converters that upload them.</div>
 
   <h2 id="browser">In your browser</h2>
-  <p>In the viewer, choose <b>Open replay save (.sav)</b>. Python runs inside the page (<a href="https://pyodide.org">Pyodide</a>), downloading about 13.5 MB of runtime. A 5 MB save took 7 seconds and a 55 MB save under 3 minutes on the test machine; very large saves may run out of memory. The button appears only where the converter is hosted.</p>
+  <p>In the viewer, choose <b>Open replay save (.sav)</b>. It shows which mission the save holds and asks before converting. Python runs inside the page (<a href="https://pyodide.org">Pyodide</a>), downloading about 13.5 MB of runtime. A 5 MB save took 7 seconds and a 55 MB save under 3 minutes on the test machine; very large saves may run out of memory. The button appears only where the converter is hosted.</p>
   <p>Saves live in <code>%LOCALAPPDATA%\BANDAI NAMCO Entertainment\ACE COMBAT 8\Saved\SaveGames</code>.</p>
 
   <p>To make a video, open <b>Capture</b>, set the start and end, and choose <b>Render video in browser</b>. Recent Chrome and Edge can do this; other browsers may not be able to encode the video. The local package also has a more robust Node.js renderer.</p>

@@ -11,7 +11,7 @@ This package contains the viewer and two sample replays: **Mission 2** (Mission 
 
 | | In the browser (online demo) | Locally (native Python) |
 |---|---|---|
-| How | **Open replay save (.sav)** on the hosted viewer | Download the package and run the scripts, yourself or through a coding agent |
+| How | **Open replay save (.sav)** on the hosted viewer; it names the save's mission and asks before converting | Download the package and run the scripts, yourself or through a coding agent |
 | Install | Nothing | Python 3.10+ |
 | Speed on the test machine | 7 s for a 5 MB save, 157 s for a 55 MB save | 3.5 s and 61 s |
 | Video rendering | **Render video in browser** (Capture panel), leads on the demo | `video-tools/` (Node.js), the robust option; the in-browser button works too |

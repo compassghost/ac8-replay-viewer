@@ -2,7 +2,7 @@
 RUNBOOK.md: ac8_replay (required), then attribute_kills, add_missiles and round_export (optional: a failure leaves the replay
 playable and is reported as a warning). The browser calls convert(); it is not a command-line tool.
 """
-import contextlib, io, pathlib, sys
+import contextlib, io, json, pathlib, sys
 
 import ac8_replay, add_missiles, attribute_kills, round_export
 
@@ -12,6 +12,30 @@ STEPS = [
     ('Adding projectiles', add_missiles, lambda sav, out: [sav, out], False),
     ('Compacting', round_export, lambda sav, out: [out, '--no-backup'], False),
 ]
+
+
+def peek(sav):
+    """JSON of what the save's header says (mission, length, recording time), read without decoding the replay, so the page can
+    ask for confirmation before the long conversion."""
+    try:
+        raw = pathlib.Path(sav).read_bytes()
+        if raw[:4] != b'GVAS':
+            raise ac8_replay.FormatError('Not a GVAS save')
+        tags = ac8_replay.find_tags(raw, 'ReplayFileHeader')
+        outer = {t['name']: ac8_replay.tagged_value(t) for t in tags if t['name'] != 'Buffer'}
+        if outer.get('SavedVersion') != 32:
+            raise ac8_replay.FormatError(f'Unsupported SavedVersion {outer.get("SavedVersion")}')
+        header = outer.get('ReplayFileHeader')
+        if not isinstance(header, dict) or not isinstance(header.get('MissionID'), int):
+            raise ac8_replay.FormatError('The replay header has no mission')
+    except Exception as error:
+        raise RuntimeError(f'Reading the save failed: {type(error).__name__}: {error}') from None
+    created = header.get('CreationTime')   # Unreal date: 100 ns ticks since year 1, on the recording PC's local clock
+    return json.dumps({
+        'missionId': header['MissionID'],
+        'duration': header.get('TotalReplayTime'),
+        'recorded': (created - 621355968000000000) // 10000 if isinstance(created, int) and created > 621355968000000000 else None,
+    })
 
 
 def convert(sav, out, progress):
