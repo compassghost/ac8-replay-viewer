@@ -22,6 +22,11 @@
 !enums.json
 !package.ps1
 !replays.json
+!web_convert.py
+!fetch_pyodide.py
+!.github/
+!.github/workflows/
+!.github/workflows/pages.yml
 !video-tools/
 !video-tools/render_video.mjs
 !video-tools/package.json

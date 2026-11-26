@@ -1,0 +1,43 @@
+# Publishes the online demo to GitHub Pages, with the in-browser save converter. The Pyodide runtime is downloaded here (pinned
+# version, checksums verified by fetch_pyodide.py) rather than stored in the repository.
+# One-time setup: repository Settings > Pages > Build and deployment > Source: "GitHub Actions".
+name: Deploy demo to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          python build_viewer.py --demo --out _site/index.html
+          cp demo.html replays.json Replay*.json README.md RUNBOOK.md FORMAT.md LICENSE _site/
+          cp ac8_replay.py attribute_kills.py add_missiles.py round_export.py web_convert.py enums.json _site/
+          python fetch_pyodide.py _site/pyodide
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

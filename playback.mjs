@@ -54,6 +54,43 @@ export function sectionIndex(sections,t) {
   while(n<sections.length&&sections[n]<=t)n++;
   return n;
 }
+/* Minimal MP4 writer for one H.264 video track, used by the viewer's in-browser rendering (WebCodecs). samples = encoder output in
+   decode order: {data: Uint8Array (AVCC), key: boolean, time: presentation time in microseconds}; description = the avcC bytes from the
+   encoder's decoderConfig. Returns the file as a list of byte arrays (for a Blob), index first so it can play while loading. */
+export function muxMp4({width,height,fps,description,samples}) {
+  if(!samples.length)throw new Error('No video frames to write');
+  if(!description||!description.byteLength)throw new Error('The video encoder gave no H.264 configuration');
+  const u8=(...v)=>Uint8Array.from(v),u16=v=>u8(v>>>8&255,v&255),u32=v=>u8(v>>>24&255,v>>>16&255,v>>>8&255,v&255),ascii=s=>Uint8Array.from(s,c=>c.charCodeAt(0)),zero=n=>new Uint8Array(n);
+  const join=parts=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.byteLength,0));let at=0;for(const p of parts){out.set(p,at);at+=p.byteLength;}return out;};
+  const box=(type,...parts)=>{const body=join(parts);return join([u32(body.byteLength+8),ascii(type),body]);};
+  const full=(type,version,flags,...parts)=>box(type,u32(version*16777216+flags),...parts);
+  const table=rows=>join(rows.map(u32));
+  const delta=1000,timescale=fps*delta,count=samples.length,duration=count*delta,movieDuration=Math.round(count*1000/fps),matrix=table([65536,0,0,0,65536,0,0,0,1073741824]);
+  const offsets=samples.map((s,i)=>Math.round(s.time*fps/1e6)*delta-i*delta),reordered=offsets.some(v=>v!==0);
+  const keys=[];samples.forEach((s,i)=>{if(s.key)keys.push(i+1);});
+  const dataBytes=samples.reduce((n,s)=>n+s.data.byteLength,0);
+  if(dataBytes>4e9)throw new Error('Video is too large for this MP4 writer');
+  const moov=dataOffset=>box('moov',
+    full('mvhd',0,0,table([0,0,1000,movieDuration,65536]),u16(256),zero(10),matrix,zero(24),u32(2)),
+    box('trak',
+      full('tkhd',0,7,table([0,0,1,0,movieDuration]),zero(8),zero(8),matrix,table([width*65536,height*65536])),
+      box('mdia',
+        full('mdhd',0,0,table([0,0,timescale,duration]),u16(0x55c4),u16(0)),
+        full('hdlr',0,0,u32(0),ascii('vide'),zero(12),ascii('VideoHandler\0')),
+        box('minf',
+          full('vmhd',0,1,zero(8)),
+          box('dinf',full('dref',0,0,u32(1),full('url ',0,1))),
+          box('stbl',
+            full('stsd',0,0,u32(1),box('avc1',zero(6),u16(1),zero(16),u16(width),u16(height),table([0x480000,0x480000,0]),u16(1),zero(32),u16(24),u16(0xffff),box('avcC',new Uint8Array(description)))),
+            full('stts',0,0,table([1,count,delta])),
+            ...(reordered?[full('ctts',1,0,u32(count),table(offsets.flatMap(v=>[1,v>>>0])))]:[]),
+            full('stss',0,0,u32(keys.length),table(keys)),
+            full('stsc',0,0,table([1,1,count,1])),
+            full('stsz',0,0,table([0,count]),table(samples.map(s=>s.data.byteLength))),
+            full('stco',0,0,table([1,dataOffset])))))));
+  const ftyp=box('ftyp',ascii('isom'),u32(512),ascii('isomiso2avc1mp41')),head=moov(0).byteLength,index=moov(ftyp.byteLength+head+8);
+  return [ftyp,index,join([u32(dataBytes+8),ascii('mdat')]),...samples.map(s=>s.data)];
+}
 export function prepare(doc) {
   if(doc.schema!=='ac8-tactical-replay'||doc.schemaVersion!==1)throw new Error('Unsupported replay JSON schema');
   const out={...doc,units:doc.units.map(u=>({...u,tracks:Object.fromEntries(Object.entries(u.tracks).map(([k,rows])=>[k,dedupe(rows)]))}))};

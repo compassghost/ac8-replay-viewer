@@ -7,6 +7,20 @@ kill tracking, projectile display and an offline video renderer. It is read-only
 
 This package contains the viewer and two sample replays: **Mission 2** (Mission ID 3, 7:02, loads first) and **Mission 4** (Mission ID 5, 5:16). Pick between them in the replay selector.
 
+## Two ways to open your own replays
+
+| | In the browser (online demo) | Locally (native Python) |
+|---|---|---|
+| How | **Open replay save (.sav)** on the hosted viewer | Download the package and run the scripts, yourself or through a coding agent |
+| Install | Nothing | Python 3.10+ |
+| Speed on the test machine | 7 s for a 5 MB save, 157 s for a 55 MB save | 3.5 s and 61 s |
+| Video rendering | **Render video in browser** (Capture panel), leads on the demo | `video-tools/` (Node.js), the robust option; the in-browser button works too |
+
+Both run the same Python scripts; on the two saves compared, the browser's JSON matched the native output exactly. The browser
+version runs them with [Pyodide](https://pyodide.org) (Python compiled to WebAssembly, Mozilla Public License 2.0). It
+downloads about 13.5 MB of runtime (which the browser may cache), keeps no copy of your save after you close the page, and needs
+much more memory than the save's size, so very large saves may fail on a machine or browser with little memory.
+
 ## Quick start
 
 Get the package with **Code > Download ZIP** at <https://github.com/compassghost/ac8-replay-viewer> and unzip it. You need Python 3.10 or newer (no extra packages). From the unzipped folder:
@@ -29,9 +43,10 @@ Mission numbers follow the game's mission numbering: **Mission number = Mission 
 - **Camera dropdown:** Whole mission, Follow pilot, Dynamic (combat) (fits the combat-relevant area), Dynamic (target)
   (frames the selected aircraft and a locked target), Follow selected.
 - **Top left:** *Unit Info* (details for the selected unit, with Lock), *Unit Tracker* (search units, see their kills, who
-  destroyed them and how many missiles and bombs they fired; the kill list is a timeline by default, or cumulative counts by type or label; clicking a kill jumps to 1 s before it and centres on the target), *Display Settings* (show projectiles, on by default and including the player's firing line; show components such as a ship's guns and missile cells, track component kills such as AA guns and turrets, *Smart unit scaling* (stretches a vehicle's marker, per axis, to reach its furthest components, on by default), and which units get name labels; *Experimental: Kill source* shows the inferred weapon type (gun, missile, bomb) next to kills, off by default because the save records no weapon type).
-- **Capture:** draw a framing rectangle, set start/end markers and copy a command for the offline video renderer (optionally with a 3D orbit: one turn per 30 s of footage)
-  (see `RUNBOOK.md`).
+  destroyed them; the kill list is a timeline by default, or cumulative counts by type or label; clicking a kill jumps to 1 s before it and centres on the target), *Display Settings* (show projectiles, on by default and including the player's firing line; show components such as a ship's guns and missile cells, track component kills such as AA guns and turrets, *Smart unit scaling* (stretches a vehicle's marker, per axis, to reach its furthest components, on by default), and which units get name labels; *Experimental: Kill source* shows the inferred weapon type (gun, missile, bomb) next to kills, off by default because the save records no weapon type).
+- **Capture:** draw a framing rectangle and set start/end markers, then either **Render video in browser** (an MP4 made in the page;
+  needs a browser that can encode H.264) or copy a command for the Node renderer (optionally with a 3D orbit: one turn per 30 s of
+  footage; see `RUNBOOK.md`).
 - **Replay selector** (top right): switches between the replays listed in `replays.json`.
 
 Colours (matching the in-game replay): green = player and wingmen, light blue = other allies, orange-red = enemies, yellow = unidentified, grey = scenery that is not a real target.
@@ -40,15 +55,44 @@ are pentagonal prisms. Red lines run from an attacker to its target for 10 s aft
 
 ## Privacy and safety
 
-- **Everything runs locally.** The viewer is static files. It reads `replays.json` and the replay you pick from the same folder or
-  site, and **Open replay JSON** reads a file in your browser without uploading it.
+- **Everything runs on your computer.** The viewer is static files. It reads `replays.json` and the replay you pick from the same
+  folder or site. **Open replay JSON** and **Open replay save (.sav)** read your file inside the browser without uploading it.
 - **Enforced, not just promised.** The page carries a content security policy (`connect-src 'self'`), so the browser blocks any
-  request to another site. You can check it in the page source.
+  request to another site, including from the converter's background worker. You can check it in the page source.
 - **Readable tooling.** The converters use only the Python standard library and never modify your `.sav` files. The optional video
   renderer installs puppeteer-core and ffmpeg-static through `npm install`.
-- **Keep saves to yourself.** Convert them with the scripts here; don't send `.sav` files to third-party converters.
-- A hosted copy of this page (for example GitHub Pages) is only a preview of the sample missions. For your own replays, run the
-  package on your computer.
+- **Keep saves to yourself.** Don't send `.sav` files to converters that upload them.
+- For data privacy, there is no upload service. A hosted copy (GitHub Pages) only serves the viewer and converter to your
+  browser. Using it means trusting what that site serves; if you would rather not, run the package locally.
+
+## Limitations
+
+### Replays have a maximum capacity
+
+The game records into a buffer of limited size (96 MiB in the saves examined). Missions with many enemies or long mission
+timers, modded ones especially, can be incomplete: recording stops when the buffer is full and the rest of the mission is not in
+the save.
+
+- A modded Mission 28 filled the buffer and stopped at 33:55, after tracking 560 enemy aircraft (383 destroyed). The actual
+  mission ran about 46 minutes, so its final phase was never recorded.
+- An unmodded Mission 28 (34:28) used about 85% of the buffer.
+
+### Weapon types and kill credit are estimates
+
+In the saves tested so far, weapons and kills are not recorded in a form that says which weapon was used or who destroyed what,
+so both can only be estimated. When the player and a wingman attack the same target at the same time, the kill cannot be
+guaranteed to either of them. See [Why kill credit is only inferred](#why-kill-credit-is-only-inferred).
+
+### Some components may not be real targets
+
+Some enemies have extra components that cannot be targeted. For example, Land Battleship 2 has a Core Unit that is never
+destroyed in play. These are tracked and displayed, but the replay alone does not show whether they are active targets.
+
+### Movement accuracy differs between aircraft
+
+The player's movement is recorded in the most detail. NPC aircraft are sampled less often (in the two Mission 28 recordings,
+about 5 positions per second for the player, 4 for wingmen and 1 to 2 for other aircraft), so their routes can look stiffer
+than in the game. This is a limit of the replay data.
 
 ## Why kill credit is only inferred
 
@@ -83,7 +127,9 @@ The replay does not track kills. It stores positions, health, a destroyed flag, 
 | `RUNBOOK.md` | Deploying, adding replays, rendering video, troubleshooting. |
 | `FORMAT.md` | Save and JSON format notes. |
 | `ac8_replay.py` and the other `.py` files | Convert saves to JSON, attribute kills, add projectiles, round, rebuild the viewer. |
-| `viewer.template.html`, `playback.mjs` | Viewer source; `build_viewer.py` combines them into `index.html`. |
+| `viewer.template.html`, `playback.mjs` | Viewer source; `python build_viewer.py --out index.html` combines them into `index.html`. |
+| `web_convert.py`, `fetch_pyodide.py` | The in-browser converter's entry point, and the pinned, checksum-verified Pyodide download. |
+| `.github/workflows/pages.yml` | Publishes the online demo to GitHub Pages. |
 | `video-tools/` | Offline (headless) video renderer. |
 
 No game files, executables, archives or encryption keys are included. The sample JSON files contain only extracted replay telemetry.

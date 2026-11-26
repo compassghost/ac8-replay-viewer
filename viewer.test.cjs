@@ -274,7 +274,7 @@ vm.runInContext("load(m29)",context);
  setProj(true);vm.runInContext('time=3;draw();',context);assert.ok(strokes.includes('#ffd84a'),'Firing line drawn while firing with projectiles on');
  strokes.length=0;ctx.strokeStyle='#000';setProj(false);vm.runInContext('time=3;draw();',context);assert.ok(!strokes.includes('#ffd84a'),'Firing line is part of the projectile display: hidden when projectiles are off');
  vm.runInContext('time=5;',context);setProj(true);strokes.length=0;ctx.strokeStyle='#000';vm.runInContext('draw();',context);assert.ok(!strokes.includes('#ffd84a'),'No firing line when the trigger is up');ctx.stroke=origStroke;
- vm.runInContext("load(m29);",context);}{ // Unit Tracker: projectiles fired, with bombs counted once and their submunitions listed
+ vm.runInContext("load(m29);",context);}{ // Unit Tracker: the player's trigger time; no missile or bomb launch counts
  vm.runInContext(`
  const fu=(id,player)=>({id,iconType:'Air',iconTypeCode:1,recordedLabel:player?'F-16C':'F-15C',isPlayer:player,isWingman:false,startTime:0,tracks:{position:[[0,id*100,0,1000,0],[10,id*100+500,0,1000,0]],quaternion:[[0,0,0,0,1,0]],state:[[0,id===1?131:67]]}});
  load({schema:'ac8-tactical-replay',schemaVersion:1,source:{file:'fired-test'},mission:{MissionID:99},duration:10,events:[],
@@ -283,10 +283,9 @@ vm.runInContext("load(m29)",context);
   units:[fu(1,true),fu(2,false)]});
  selected=2;lastPanelKey='';time=5;draw();`,context);
  let txt=elem('unitFired').textContent;
- assert.match(txt,/fired so far: 1 missile, 1 bomb \(5 submunitions\)/,'So-far counts follow the clock');assert.ok(!/gun/i.test(txt),'Gun rounds are not counted');
- assert.match(txt,/In mission: 2 missiles, 2 bombs \(9 submunitions\)/,'Mission totals');
+ assert.equal(txt,'','No launch counts, and nothing for a unit without a trigger');
  vm.runInContext("selected=1;lastPanelKey='';time=6.5;draw();",context);txt=elem('unitFired').textContent;
- assert.match(txt,/fired so far: none/,'A unit with no recorded launches shows none');
+ assert.ok(!/missile|bomb/i.test(txt),'The player panel has no launch counts either');
  assert.match(txt,/Trigger down: 2\.5 s so far, 3\.0 s in mission/,'The player shows trigger time');
  vm.runInContext("load(m29);",context);}{ // Unit Tracker kill list: timeline by default, swappable to cumulative counts by type or label
  vm.runInContext(`

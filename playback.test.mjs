@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {dedupe,positionAt,quaternionAt,headingAt,stateAt,detectSections,sectionIndex} from './playback.mjs';
+import {dedupe,positionAt,quaternionAt,headingAt,stateAt,detectSections,sectionIndex,muxMp4} from './playback.mjs';
 { // Scene cuts: >2 km player jump within 1 s; two jumps at one instant (player and wingman rows) count once.
   const doc={units:[{isPlayer:true,tracks:{position:[[0,0,0,0,0],[1,100,0,0,0],[5,200,0,0,0],[5.5,20000,0,0,0],[6,20100,0,0,0],[9,60000,0,0,0],[9.5,70000,0,0,0]]}}]};
   assert.deepEqual(detectSections(doc),[5.5,9.5]);
@@ -22,4 +22,17 @@ assert.ok(Math.abs(quaternionAt(flip,5)[3]-1)<1e-9);
 assert.equal(stateAt([[2,3],[4,1]],1),null);
 assert.equal(stateAt([[2,3],[4,1]],3),3);
 assert.equal(stateAt([[2,3],[4,1]],4),1);
+{ // MP4 writer: box layout, sample sizes, keyframes, and the data offset pointing at the first sample.
+  const samples=[{data:Uint8Array.of(1,2,3),key:true,time:0},{data:Uint8Array.of(4,5),key:false,time:33333}];
+  const bytes=Buffer.concat(muxMp4({width:800,height:450,fps:30,description:Uint8Array.of(1,66,0,31,255,225,0,0,1,0,0),samples}));
+  const top=[];for(let at=0;at<bytes.length;at+=bytes.readUInt32BE(at))top.push(bytes.toString('latin1',at+4,at+8));
+  assert.deepEqual(top,['ftyp','moov','mdat']);
+  const field=(type,skip)=>bytes.readUInt32BE(bytes.indexOf(type,0,'latin1')+4+skip);
+  assert.equal(field('stco',8),bytes.length-5,'Chunk offset points at the first sample');
+  assert.equal(bytes[bytes.length-5],1);
+  assert.deepEqual([field('stsz',8),field('stsz',12),field('stsz',16)],[2,3,2]);
+  assert.deepEqual([field('stss',4),field('stss',8)],[1,1]);
+  assert.equal(bytes.indexOf('ctts',0,'latin1'),-1,'No composition offsets when frames are in order');
+  assert.throws(()=>muxMp4({width:800,height:450,fps:30,description:null,samples}));
+}
 console.log('Playback checks passed: duplicate times, clamping, teleport cuts, quaternion shortest arc, state boundaries.');

@@ -27,6 +27,24 @@ The viewer is plain static files. Copy the folder to any web host (IIS, nginx, S
   that revalidate JSON.
 - Only the files in the table in `README.md` are needed to run. The Python and Node files are optional tooling.
 
+### GitHub Pages with the in-browser converter
+
+`.github/workflows/pages.yml` builds `index.html`, downloads Pyodide with `fetch_pyodide.py` and publishes the site on every
+push to `main`. Set it up once: repository **Settings > Pages > Build and deployment > Source: GitHub Actions**.
+
+The viewer shows **Open replay save (.sav)** only when its server also serves `pyodide/`. To try it locally:
+
+```powershell
+python fetch_pyodide.py
+```
+
+```powershell
+python -m http.server 5678 --bind 127.0.0.1
+```
+
+The Python scripts and `enums.json` must be served next to the page. To change the Pyodide version, update `VERSION` and the
+SHA-256 values in `fetch_pyodide.py`, then test a conversion.
+
 ## 3. Add a replay
 
 Replay saves are in `%LOCALAPPDATA%\BANDAI NAMCO Entertainment\ACE COMBAT 8\Saved\SaveGames\Replay<N>.sav`.
@@ -62,7 +80,21 @@ the replay JSON (units are listed under `units`, identified by `id`):
 
 Any aircraft with a `displayName` counts as "named" in Display Settings. Names are always shown in capitals.
 
-## 4. Render a video (offline)
+## 4. Render a video
+
+There are two renderers. Both draw with the viewer itself, at 30 fps and at most 800×800, from the same Capture panel settings.
+
+- **In the browser** (Capture panel > **Render video in browser**): nothing to install, uses the browser's H.264 encoder
+  (WebCodecs), writes the MP4 through the browser's download. Keep the tab open; the finished video is held in memory until saved.
+  It leads on the hosted demo (`build_viewer.py --demo`). It also applies "Show unlabeled child objects" and "Keep destroyed
+  unit markers (X)", which the Node command does not carry.
+- **Node** (below): the robust option for long, scripted or unattended renders and for coding agents. Needs the replay's JSON
+  on disk.
+
+On the test machine a 3,053-frame clip took 16 s in headless Edge and 36 s with Node; the browser file was larger (64 MB against
+46 MB). Other browsers and drawn-frame renders in the browser have not been tested.
+
+### Node renderer
 
 ```powershell
 cd video-tools

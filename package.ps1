@@ -19,7 +19,7 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage, "$stage\video-tools" | Out-Null
 
 # Viewer source, converter tooling, docs. Deliberately NOT included: other replays, game-analysis scripts, evidence dumps, handoff notes, node_modules.
-$files = 'viewer.template.html','playback.mjs','build_viewer.py','build_index.py','ac8_replay.py','attribute_kills.py','add_missiles.py','round_export.py','validate_replays.py','enums.json','FORMAT.md','README.md','RUNBOOK.md','demo.html'
+$files = 'viewer.template.html','playback.mjs','build_viewer.py','build_index.py','ac8_replay.py','attribute_kills.py','add_missiles.py','round_export.py','validate_replays.py','web_convert.py','fetch_pyodide.py','enums.json','FORMAT.md','README.md','RUNBOOK.md','demo.html'
 foreach ($f in $files) { Copy-Item (Join-Path $root $f) $stage }
 foreach ($f in 'render_video.mjs','package.json','package-lock.json') { Copy-Item (Join-Path $root "video-tools\$f") "$stage\video-tools" }
 

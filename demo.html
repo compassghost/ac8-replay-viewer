@@ -37,16 +37,21 @@
 <main>
   <h1>ACE COMBAT 8 Replay Viewer</h1>
   <p class="lead">A self-service tactical replay viewer. Convert <em>your own</em> replay saves on your own computer, then watch them in 3D with kill tracking and projectiles. Nothing is uploaded anywhere.</p>
-  <a class="cta" href="index.html">Open the viewer (sample missions)</a>
+  <a class="cta" href="index.html">Open the viewer</a>
 
-  <div class="card safe"><b>Your replays stay on your computer.</b> Saves are converted locally by scripts you can read (Python standard library only), and the viewer runs in your browser without uploading anything. A content security policy in the page blocks requests to any other site. Don't send your <code>.sav</code> files to anyone else's converter. This hosted page is a preview of the sample missions; run the package locally for your own replays. </div>
+  <div class="card safe"><b>Your replays stay on your computer.</b> Saves are converted by scripts you can read (Python standard library only), either in your browser or natively, and nothing is uploaded. A content security policy in the page blocks requests to any other site. Don't send your <code>.sav</code> files to converters that upload them.</div>
 
+  <h2 id="browser">In your browser</h2>
+  <p>In the viewer, choose <b>Open replay save (.sav)</b>. Python runs inside the page (<a href="https://pyodide.org">Pyodide</a>), downloading about 13.5 MB of runtime. A 5 MB save took 7 seconds and a 55 MB save under 3 minutes on the test machine; very large saves may run out of memory. The button appears only where the converter is hosted.</p>
+  <p>Saves live in <code>%LOCALAPPDATA%\BANDAI NAMCO Entertainment\ACE COMBAT 8\Saved\SaveGames</code>.</p>
 
-  <h2 id="how">Use your own replays</h2>
-  <p>The viewer is self-service: you bring the save, your machine does the conversion.</p>
+  <p>To make a video, open <b>Capture</b>, set the start and end, and choose <b>Render video in browser</b>. Recent Chrome and Edge can do this; other browsers may not be able to encode the video. The local package also has a more robust Node.js renderer.</p>
+
+  <h2 id="how">Or convert locally</h2>
+  <p>Faster for large saves, works offline, and suits scripts or a coding agent. You bring the save, your machine does the conversion.</p>
   <ol class="steps">
     <li><b><a href="https://github.com/compassghost/ac8-replay-viewer/archive/refs/heads/main.zip">Download this package</a></b> (a zip of the <a href="https://github.com/compassghost/ac8-replay-viewer">GitHub repository</a>) and unzip it. You need Python 3.10+ (no extra packages).</li>
-    <li><b>Convert a save.</b> Replays live in <code>%LOCALAPPDATA%\BANDAI NAMCO Entertainment\ACE COMBAT 8\Saved\SaveGames</code>. The original is never modified. Make a copy of any replays so you don't lose them. The game automatically deletes old saves automatically!
+    <li><b>Convert a save.</b> Replays live in <code>%LOCALAPPDATA%\BANDAI NAMCO Entertainment\ACE COMBAT 8\Saved\SaveGames</code>. The original is never modified. Make a copy of any replays so you don't lose them. The game automatically deletes old saves!
 <pre>python ac8_replay.py "...\Replay5.sav" --export Replay5.json
 python attribute_kills.py "...\Replay5.sav" Replay5.json
 python add_missiles.py "...\Replay5.sav" Replay5.json
