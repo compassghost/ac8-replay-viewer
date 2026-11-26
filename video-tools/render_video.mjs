@@ -25,6 +25,8 @@ const camera = ({ dynamic: 'dynamic', player: 'player', selected: 'selected', ta
 const unitId = opt('unit', null) == null ? null : Number(opt('unit'));
 if ((camera === 'selected' || camera === 'target') && !Number.isInteger(unitId)) { console.error('--camera ' + camera + ' needs --unit <object id>'); process.exit(2); }
 const lockTarget = opt('target', null) == null ? null : Number(opt('target'));
+// The target camera frames two units: --unit and the locked --target. It does not guess a target.
+if (camera === 'target' && (!Number.isInteger(lockTarget) || lockTarget === unitId)) { console.error('--camera target needs --target <locked object id>, different from --unit'); process.exit(2); }
 // Nameplates: comma list of player,wingmen,namedAllies,alliedUnits,namedEnemies,enemyUnits (default: viewer default = player,wingmen)
 const plates = opt('plates', null)?.split(',').filter(Boolean) ?? null;
 const crop = Number(opt('crop', camera === 'off' ? 0.8 : 1)); // fraction of the whole-mission frame kept, centred (0.8 = central 80%)

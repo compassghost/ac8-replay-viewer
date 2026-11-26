@@ -40,8 +40,9 @@ Mission numbers follow the game's mission numbering: **Mission number = Mission 
 
 - **Playback:** Play, -5 s / +5 s, the timeline, and a speed slider. Click a marker to select it.
 - **View:** *3D view* (orthographic, drag to orbit, scroll to zoom), *Top down*, *Reset view*.
-- **Camera dropdown:** Whole mission, Follow pilot, Dynamic (combat) (fits the combat-relevant area), Dynamic (target)
-  (frames the selected aircraft and a locked target), Follow selected.
+- **Camera dropdown:** Whole mission, Follow player, Dynamic (combat) (fits the combat-relevant area), the locked pair (named
+  after both units, such as *REX + PROFESSOR*; available once one unit is locked and a different one is selected, and it frames
+  exactly those two), Follow selected.
 - **Top left:** *Unit Info* (details for the selected unit, with Lock), *Unit Tracker* (search units, see their kills, who
   destroyed them; the kill list is a timeline by default, or cumulative counts by type or label; clicking a kill jumps to 1 s before it and centres on the target), *Display Settings* (show projectiles, on by default and including the player's firing line; show components such as a ship's guns and missile cells, track component kills such as AA guns and turrets, *Smart unit scaling* (stretches a vehicle's marker, per axis, to reach its furthest components, on by default), and which units get name labels; *Experimental: Kill source* shows the inferred weapon type (gun, missile, bomb) next to kills, off by default because the save records no weapon type).
 - **Capture:** draw a framing rectangle and set start/end markers, then either **Render video in browser** (an MP4 made in the page;

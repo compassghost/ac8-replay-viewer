@@ -116,7 +116,7 @@ Main options:
 | `--speed N` | Replay speed, 1 to 40 (default 20). |
 | `--fps N` | Output frame rate (default 30). |
 | `--view 3d\|top` | Projection. `--yaw` and `--elevation` set the 3D angle in degrees; `--zoom` sets zoom. |
-| `--camera whole\|dynamic\|player\|selected\|target` | Camera mode. `selected` and `target` need `--unit <id>`; `target` also takes `--target <id>`. |
+| `--camera whole\|dynamic\|player\|selected\|target` | Camera mode. `selected` and `target` need `--unit <id>`; `target` frames two units and also needs `--target <locked id>`. |
 | `--frame x0,y0,x1,y1` | A framing rectangle in view-plane metres (from the Capture panel). |
 | `--missiles` | Show projectiles. |
 | `--components` | Show components (a ship's guns, missile cells, turrets) as small markers. |
