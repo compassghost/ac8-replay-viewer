@@ -1,4 +1,5 @@
-import unittest,struct
+import json,pathlib,re,tempfile,unittest,struct
+import web_convert
 from ac8_replay import lz4_block,FormatError,Reader,tagged_value
 class CodecTests(unittest.TestCase):
  def test_lz4_literal(self):self.assertEqual(lz4_block(b'\x50hello',5),b'hello')
@@ -12,4 +13,18 @@ class CodecTests(unittest.TestCase):
  def test_native_struct_and_bool_flags(self):
   self.assertEqual(tagged_value({'data':struct.pack('<q',1234),'type':{'name':'StructProperty','params':[{'name':'DateTime'}]},'flags':8}),1234)
   self.assertTrue(tagged_value({'data':b'','type':{'name':'BoolProperty'},'flags':16}))
+class WallpaperTests(unittest.TestCase):
+ def test_standalone_page(self):
+  page=b'<!doctype html><html lang="en" data-variant="demo"><script type="application/json" id="sample"></script>\n<script type="application/json" id="viewSettings"></script>\n<script type="module">"<html>"</script></html>'
+  replay='{"name":"</script><b> \u00e9 \\\\u1"}'
+  with tempfile.TemporaryDirectory() as folder:
+   folder=pathlib.Path(folder);(folder/'page.html').write_bytes(page);(folder/'replay.json').write_text(replay,encoding='utf-8')
+   web_convert.wallpaper(folder/'page.html',folder/'replay.json','{"follow":"player"}',folder/'out.html');out=(folder/'out.html').read_bytes()
+   web_convert.wallpaper(folder/'out.html',folder/'replay.json','{"follow":"off"}',folder/'again.html');again=(folder/'again.html').read_bytes()
+  def slot(html,name):return json.loads(re.search(b'id="'+name+b'">(.*?)</script>',html,re.S).group(1))
+  self.assertIn(b'<html lang="en" data-variant="demo" data-standalone data-hideui>',out)
+  self.assertEqual(slot(out,b'sample'),json.loads(replay));self.assertEqual(slot(out,b'viewSettings'),{'follow':'player'})
+  self.assertEqual(out.count(b'</script>'),3)
+  self.assertEqual(slot(again,b'viewSettings'),{'follow':'off'});self.assertEqual(again.count(b'data-hideui'),1)
+  self.assertTrue(out.endswith(b'<script type="module">"<html>"</script></html>'))
 if __name__=='__main__':unittest.main()

@@ -82,9 +82,9 @@ Any aircraft with a `displayName` counts as "named" in Display Settings. Names a
 
 ## 4. Render a video
 
-There are two renderers. Both draw with the viewer itself, at 30 fps and at most 800×800, from the same Capture panel settings.
+There are two renderers. Both draw with the viewer itself, at 30 fps and at most 800×800, from the same settings in the viewer (**Export** > **Export as Video**).
 
-- **In the browser** (Capture panel > **Render video in browser**): nothing to install, uses the browser's H.264 encoder
+- **In the browser** (**Export** > **Export as Video** > **Render video in browser**): nothing to install, uses the browser's H.264 encoder
   (WebCodecs), writes the MP4 through the browser's download. Keep the tab open; the finished video is held in memory until saved.
   It leads on the hosted demo (`build_viewer.py --demo`). It also applies "Show unlabeled child objects" and "Keep destroyed
   unit markers (X)", which the Node command does not carry.
@@ -104,7 +104,7 @@ node render_video.mjs ..\Replay13.json --speed 20 --out ..\clip.mp4
 
 No visible browser window opens, and rendering is deterministic (frame-by-frame, not real time).
 
-The easiest way to get the right options is the viewer's **Capture** panel: frame the shot (and optionally draw a frame
+The easiest way to get the right options is the viewer's **Export** panel (**Export as Video**): frame the shot (and optionally draw a frame
 rectangle and set start/end markers), then press **Copy command** and run it from the package folder. It captures the camera
 mode, angle, zoom, Projectiles button and label choices.
 
@@ -117,12 +117,12 @@ Main options:
 | `--fps N` | Output frame rate (default 30). |
 | `--view 3d\|top` | Projection. `--yaw` and `--elevation` set the 3D angle in degrees; `--zoom` sets zoom. |
 | `--camera whole\|dynamic\|player\|selected\|target` | Camera mode. `selected` and `target` need `--unit <id>`; `target` frames two units and also needs `--target <locked id>`. |
-| `--frame x0,y0,x1,y1` | A framing rectangle in view-plane metres (from the Capture panel). |
+| `--frame x0,y0,x1,y1` | A framing rectangle in view-plane metres (from the Export panel). |
 | `--missiles` | Show projectiles. |
 | `--components` | Show components (a ship's guns, missile cells, turrets) as small markers. |
 | `--component-kills` | Also credit kills of components and structures (AA guns, SAMs, ship guns, turrets, parts). |
 | `--no-smart-scale` | Draw every marker at its normal size. By default a vehicle's marker is stretched, per axis, to reach its furthest components. |
-| `--orbit S` | Orbit the 3D camera around the target (the followed unit, or the view centre): one full turn per S seconds of **footage**, so `--orbit 30` turns once per 30 s of video whatever the replay speed. Needs `--view 3d`; ignores `--frame`. The Capture panel's **3D orbit** option adds `--orbit 30`. |
+| `--orbit S` | Orbit the 3D camera around the target (the followed unit, or the view centre): one full turn per S seconds of **footage**, so `--orbit 30` turns once per 30 s of video whatever the replay speed. Needs `--view 3d`; ignores `--frame`. The Export panel's **3D orbit** option adds `--orbit 30`. |
 | `--plates a,b,...` | Label groups: `player,wingmen,namedAllies,alliedUnits,namedEnemies,enemyUnits` (or `none`). |
 | `--size WxH` | Output size, at most 800x800. Default is 800x450 (16:9); a drawn frame keeps its own ratio. |
 | `--crf N` | Quality: lower is sharper and larger (default 18). |

@@ -31,7 +31,7 @@ if (camera === 'target' && (!Number.isInteger(lockTarget) || lockTarget === unit
 const plates = opt('plates', null)?.split(',').filter(Boolean) ?? null;
 const crop = Number(opt('crop', camera === 'off' ? 0.8 : 1)); // fraction of the whole-mission frame kept, centred (0.8 = central 80%)
 if (!(crop > 0.1 && crop <= 1)) { console.error('--crop must be between 0.1 and 1'); process.exit(2); }
-// --frame x0,y0,x1,y1: a rectangle in view-plane metres (copy it from the viewer's Capture panel, with --yaw/--elevation in degrees).
+// --frame x0,y0,x1,y1: a rectangle in view-plane metres (copy it from the viewer's Export panel, with --yaw/--elevation in degrees).
 // It overrides --crop/--camera; the output size follows the rectangle's aspect ratio (longest side 800).
 const frameArg = opt('frame', null)?.split(',').map(Number) ?? null;
 if (frameArg && (frameArg.length !== 4 || frameArg.some(v => !Number.isFinite(v)) || frameArg[2] <= frameArg[0] || frameArg[3] <= frameArg[1])) { console.error('--frame needs x0,y0,x1,y1 with x1>x0 and y1>y0'); process.exit(2); }

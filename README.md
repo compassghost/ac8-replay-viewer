@@ -14,7 +14,7 @@ This package contains the viewer and two sample replays: **Mission 2** (Mission 
 | How | **Open replay save (.sav)** on the hosted viewer; it names the save's mission and asks before converting | Download the package and run the scripts, yourself or through a coding agent |
 | Install | Nothing | Python 3.10+ |
 | Speed on the test machine | 7 s for a 5 MB save, 157 s for a 55 MB save | 3.5 s and 61 s |
-| Video rendering | **Render video in browser** (Capture panel), leads on the demo | `video-tools/` (Node.js), the robust option; the in-browser button works too |
+| Video rendering | **Render video in browser** (Export panel), leads on the demo | `video-tools/` (Node.js), the robust option; the in-browser button works too |
 
 Both run the same Python scripts; on the two saves compared, the browser's JSON matched the native output exactly. The browser
 version runs them with [Pyodide](https://pyodide.org) (Python compiled to WebAssembly, Mozilla Public License 2.0). It
@@ -45,10 +45,18 @@ Mission numbers follow the game's mission numbering: **Mission number = Mission 
   exactly those two), Follow selected.
 - **Top left:** *Unit Info* (details for the selected unit, with Lock), *Unit Tracker* (search units, see their kills, who
   destroyed them; the kill list is a timeline by default, or cumulative counts by type or label; clicking a kill jumps to 1 s before it and centres on the target), *Display Settings* (show projectiles, on by default and including the player's firing line; show components such as a ship's guns and missile cells, track component kills such as AA guns and turrets, *Smart unit scaling* (stretches a vehicle's marker, per axis, to reach its furthest components, on by default), and which units get name labels; *Experimental: Kill source* shows the inferred weapon type (gun, missile, bomb) next to kills, off by default because the save records no weapon type).
-- **Capture:** draw a framing rectangle and set start/end markers, then either **Render video in browser** (an MP4 made in the page;
-  needs a browser that can encode H.264) or copy a command for the Node renderer (optionally with a 3D orbit: one turn per 30 s of
-  footage; see `RUNBOOK.md`).
+- **Export** (bottom right) offers two choices:
+  - *Export as Video:* draw a framing rectangle and set start/end markers, then either **Render video in browser** (an MP4 made in
+    the page; needs a browser that can encode H.264) or copy a command for the Node renderer (optionally with a 3D orbit: one turn
+    per 30 s of footage; see `RUNBOOK.md`).
+  - *Wallpaper Engine* (offered where the in-browser converter is available): saves the loaded replay as one HTML file that runs from
+    disk by itself, with your camera mode, speed and display settings, and opens as with `?hideui` (below). Put it in a folder of its
+    own and drag it onto *Create Wallpaper* in the Wallpaper Engine editor. It follows the frame limit set in Wallpaper Engine. One
+    replay per file; the file holds that replay's data, so share it only if you mean to share that.
 - **Replay selector** (top right): switches between the replays listed in `replays.json`.
+- **Hide the interface:** press **H** to hide or show the controls and panels. To open with them hidden, add `?hideui` to
+  the address, such as <http://localhost:5678/?hideui>. The view is then fully zoomed out, the replay plays by itself, the camera circles it (one turn
+  per 30 s, in 3D view, while playing) and it starts over at the end. H brings the controls back.
 
 Colours (matching the in-game replay): green = player and wingmen, light blue = other allies, orange-red = enemies, yellow = unidentified, grey = scenery that is not a real target.
 Aircraft are wireframe dorito shapes oriented by the recorded attitude; ground vehicles are cubes; ships with a recorded heading

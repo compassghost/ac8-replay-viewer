@@ -7,6 +7,9 @@ assert.match(bare,/<script type="application\/json" id="sample"><\/script>/,'Emb
 const html=fs.readFileSync(path.join(__dirname,'viewer.template.html'),'utf8').replace('__SAMPLE_JSON__',()=>fs.readFileSync(path.join(__dirname,'Replay3.json'),'utf8').replaceAll('<','\\u003c')).replace('__PLAYBACK_CODE__',()=>fs.readFileSync(path.join(__dirname,'playback.mjs'),'utf8').replaceAll('export function','function'));
 const template=fs.readFileSync(path.join(__dirname,'viewer.template.html'),'utf8');
 assert.doesNotMatch(template,/[\u00c2\u00c3]|\u00e2\u20ac/,'Viewer template contains encoding corruption');
+{ // Wallpaper Engine's browser (CEF 146) crashes laying out a select under position:absolute or fixed, even before scripts run.
+ const rule=template.match(/\.view-tools\{([^}]*)\}/)[1];assert.doesNotMatch(rule,/position:(absolute|fixed)/,'The box holding the camera dropdown is not absolutely positioned');
+ assert.equal(template.match(/<select/g).length,2,'A new select needs checking against that crash (see .view-tools)');}
 assert.ok(template.includes('3D \u00b7 METERS'));assert.ok(template.includes('speedSlider'));assert.ok(template.includes("+'\u00b0'"));
 const sample=html.match(/<script type="application\/json" id="sample">([\s\S]*?)<\/script>/)[1];
 const code=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
@@ -355,6 +358,60 @@ vm.runInContext("load(m29)",context);
   const fit=JSON.parse(vm.runInContext("(()=>{const u=units.at(-1);partsOf.set(u.id,[{tracks:{position:[[0,-129,55,16,0]]}}]);spanCache.delete(u.id);smartScale=true;const r=scaleToParts(u,0,1);partsOf.delete(u.id);units.pop();return JSON.stringify(r);})()",context));
   const x=fit[0],noseX=10*x[0]+x[1],tailX=-6*x[0]+x[1];
   assert.ok(Math.abs(tailX+129)<1e-6&&Math.abs(noseX-129)<1e-6,'An aircraft marker is centred on the unit and reaches its furthest component each way: nose '+noseX+' tail '+tailX);
+}
+{ // H hides and shows the interface and changes nothing else; typing an h or a browser shortcut is left alone.
+  const key=(extra={})=>{let used=false;context.document.onkeydown({key:'h',preventDefault(){used=true;},...extra});return used;};
+  vm.runInContext('playing=false',context);
+  assert.ok(key());assert.equal(vm.runInContext('uiHidden',context),true);assert.equal(vm.runInContext('playing',context),false,'H alone does not start playback');
+  assert.ok(key({key:'H',target:{tagName:'INPUT',type:'range'}}));assert.equal(vm.runInContext('uiHidden',context),false);
+  for(const ignored of [{target:{tagName:'INPUT',type:'search'}},{target:{tagName:'TEXTAREA'}},{ctrlKey:true},{metaKey:true},{altKey:true},{repeat:true},{key:'j'}])assert.ok(!key(ignored),'Ignored: '+JSON.stringify(ignored));
+  assert.equal(vm.runInContext('uiHidden',context),false);
+  vm.runInContext("viewMode='3d';camera.yaw=1;time=replay.duration-0.01;playing=true;last=0;frame(1000)",context);
+  assert.equal(vm.runInContext('playing',context),false,'Without hideui, playback stops at the end');assert.equal(vm.runInContext('camera.yaw',context),1,'Without hideui, the camera does not orbit');
+}
+{ // ?hideui: starts hidden and fully zoomed out, plays by itself, circles the camera while playing and starts over at the end. ?hideui=0 is off.
+  const open=search=>{const own=new Map(),classes=new Set(),el=id=>{if(!own.has(id))own.set(id,{textContent:'',value:id==='speed'?'6':'0',files:[],children:[],style:{},setAttribute(){},replaceChildren(...kids){this.children=kids;},getBoundingClientRect(){return {width:1000,height:650,left:0,top:0};},getContext(){return ctx;}});return own.get(id);};
+    el('sample').textContent=sample;
+    const page=vm.createContext({document:{getElementById:el,createElement:()=>({textContent:'',style:{},replaceChildren(...k){this.children=k;}}),body:{classList:{toggle:(name,on)=>{if(on)classes.add(name);else classes.delete(name);}}}},location:{search,protocol:'file:'},URLSearchParams,devicePixelRatio:1,window:{},requestAnimationFrame(){},console});
+    vm.runInContext(code,page);return {run:s=>vm.runInContext(s,page),classes,page};};
+  for(const off of ['','?hideui=0','?hideui=false','?other=1']){const p=open(off);assert.equal(p.run('playing'),false,'Off for '+off);assert.equal(p.classes.has('hideui'),false);}
+  assert.equal(open('?hideui=1').run('HIDEUI'),true);
+  const p=open('?hideui');
+  assert.ok(p.classes.has('hideui'),'Interface starts hidden');assert.equal(p.run('playing'),true,'Playback starts by itself');assert.equal(p.run('camera.zoom'),0.2,'Starts fully zoomed out');assert.equal(open('').run('camera.zoom'),1,'Normal zoom without hideui');
+  p.run('canvas.onwheel({preventDefault(){},deltaY:10000})');assert.equal(p.run('camera.zoom'),0.2,'0.2 is the wheel limit');
+  p.run("viewMode='3d';camera.yaw=0;frame(1000);frame(1100)");
+  assert.ok(p.run('time')>1,'Time advances');assert.ok(Math.abs(p.run('camera.yaw')-2*(2*Math.PI*0.1/30))<1e-9,'One turn per 30 s: '+p.run('camera.yaw'));
+  p.run('time=replay.duration-0.01;frame(1200)');assert.equal(p.run('time'),0,'Starts over at the end');assert.equal(p.run('playing'),true);
+  const yaw=()=>p.run('camera.yaw');let before=yaw();
+  p.run("viewMode='2d';frame(1300)");assert.equal(yaw(),before,'No orbit in top-down view');
+  p.run("viewMode='3d';drag={x:0,y:0,yaw:0,elevation:1};frame(1400)");assert.equal(yaw(),before,'No orbit while dragging');
+  p.run("drag=null;playing=false;frame(1500)");assert.equal(yaw(),before,'No orbit while paused');
+  p.page.document.onkeydown({key:'h',preventDefault(){}});assert.equal(p.classes.has('hideui'),false,'H shows the interface again');
+  p.run('load(JSON.parse($(\'sample\').textContent))');assert.equal(p.run('playing'),true,'A newly loaded replay also plays by itself');
+}
+{ // Wallpaper Engine export: the saved view comes back in a page flagged standalone + hidden, and the frame limit is obeyed.
+  const make=(flags,settings,search='')=>{const own=new Map(),classes=new Set(),el=id=>{if(!own.has(id))own.set(id,{textContent:'',value:id==='speed'?'6':'0',files:[],children:[],style:{},options:[{textContent:'Embedded sample'}],setAttribute(){},replaceChildren(...kids){this.children=kids;},getBoundingClientRect(){return {width:1000,height:650,left:0,top:0};},getContext(){return ctx;},showModal(){},close(){}});return own.get(id);};
+    el('sample').textContent=sample;el('viewSettings').textContent=settings;
+    const page=vm.createContext({document:{getElementById:el,createElement:()=>({textContent:'',style:{},replaceChildren(...k){this.children=k;}}),documentElement:{dataset:flags},body:{classList:{toggle:(name,on)=>{if(on)classes.add(name);else classes.delete(name);}}}},location:{search,protocol:'file:'},URLSearchParams,devicePixelRatio:1,window:{},requestAnimationFrame(){},console});
+    vm.runInContext(code,page);return {run:s=>vm.runInContext(s,page),classes,el,page};};
+  const first=make({},'');
+  assert.equal(first.run('replaySource'),sample,'The loaded replay text is kept for export');assert.equal(first.el('replaySelect').options[0].textContent,'Embedded sample');
+  first.run("setProjectiles(false);setComponents(false);showUnlabeledChildren=true;NAMEPLATES.enemyUnits=true;selected=804;lock={target:801};$('follow').value='target';camera.yaw=1.5;camera.elevation=0.6;camera.zoom=2;$('speedSlider').value='10'");
+  const saved=first.run('JSON.stringify(viewSettings())');
+  const out=make({standalone:'',hideui:''},saved);
+  assert.ok(out.classes.has('hideui'),'The flag hides the interface without an address option');assert.equal(out.run('playing'),true);assert.equal(out.run('camera.zoom'),0.2);
+  assert.deepEqual(JSON.parse(out.run("JSON.stringify([missileToggle,showComponents,showUnlabeledChildren,NAMEPLATES.enemyUnits,selected,lock,$('follow').value,camera.yaw,camera.elevation,$('speed').value])")),[false,false,true,true,804,{target:801},'target',1.5,0.6,'20']);
+  assert.match(out.el('replaySelect').options[0].textContent,/^M\d+ · /);
+  const shown=make({standalone:'',hideui:''},saved,'?hideui=0');assert.equal(shown.classes.has('hideui'),false,'The address overrides the flag');assert.equal(shown.run('camera.zoom'),2,'Saved zoom applies when not hidden');
+  // 30 fps limit on a 60 Hz screen: half the callbacks draw, and replay time still advances in real time.
+  out.run("var drawn=0,realDraw=draw;draw=()=>{drawn++;realDraw();};window.wallpaperPropertyListener.applyGeneralProperties({fps:30});time=0;last=1000;fpsSeen=1000;fpsBank=0;for(let i=1;i<=60;i++)frame(1000+i*1000/60);");
+  assert.ok(Math.abs(out.run('drawn')-30)<=1,'Draws at the limit: '+out.run('drawn'));assert.ok(Math.abs(out.run('time')-20)<0.8,'One second at 20× is 20 s of replay: '+out.run('time'));
+}
+{ // The Export panel switches between its two choices; the drawn-frame mode ends with the video one.
+  vm.runInContext("$('capPanel').hidden=false;capMode=true;setExportKind('wallpaper')",context);
+  assert.equal(elem('expVideo').hidden,true);assert.equal(elem('expWallpaper').hidden,false);assert.equal(vm.runInContext('capMode',context),false);
+  vm.runInContext("setExportKind('video')",context);assert.equal(elem('expVideo').hidden,false);assert.equal(elem('expWallpaper').hidden,true);
+  vm.runInContext("$('capPanelClose').onclick()",context);assert.equal(elem('capPanel').hidden,true);
 }
 const result={status:'passed',method:'Node DOM/canvas simulation',checks:['sample loads','play/pause changes clock','scrub updates events','reset restores start','another exported recording loads','altitude and corrected Y projection','top-down toggle','orbit and zoom','target ID selection and designation changes','pilot centered throughout playback and zoom','formation separation','selected aircraft follow and whole-mission release'],note:'Browser rendering not visually verified; local-file navigation was blocked by browser policy.'};
 fs.writeFileSync(path.join(__dirname,'viewer-validation.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));
