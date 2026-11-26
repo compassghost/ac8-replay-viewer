@@ -54,6 +54,12 @@ export function sectionIndex(sections,t) {
   while(n<sections.length&&sections[n]<=t)n++;
   return n;
 }
+/* Ground grid level for a view `across` metres wide. Spacings double (…, 125, 250, 500 m, …) so every coarse line is also a fine
+   line: the lines in between fade out as the view widens, and the level steps up exactly when they reach zero, so nothing snaps. */
+export function gridLevel(across) {
+  const t=Math.log2(Math.max(across,1e-3)/12/125),n=Math.floor(t),fine=125*2**n;
+  return {fine,coarse:fine*2,fineWeight:1-(t-n)};
+}
 /* Minimal MP4 writer for one H.264 video track, used by the viewer's in-browser rendering (WebCodecs). samples = encoder output in
    decode order: {data: Uint8Array (AVCC), key: boolean, time: presentation time in microseconds}; description = the avcC bytes from the
    encoder's decoderConfig. Returns the file as a list of byte arrays (for a Blob), index first so it can play while loading. */

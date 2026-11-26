@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {dedupe,positionAt,quaternionAt,headingAt,stateAt,detectSections,sectionIndex,muxMp4} from './playback.mjs';
+import {dedupe,positionAt,quaternionAt,headingAt,stateAt,detectSections,sectionIndex,muxMp4,gridLevel} from './playback.mjs';
 { // Scene cuts: >2 km player jump within 1 s; two jumps at one instant (player and wingman rows) count once.
   const doc={units:[{isPlayer:true,tracks:{position:[[0,0,0,0,0],[1,100,0,0,0],[5,200,0,0,0],[5.5,20000,0,0,0],[6,20100,0,0,0],[9,60000,0,0,0],[9.5,70000,0,0,0]]}}]};
   assert.deepEqual(detectSections(doc),[5.5,9.5]);
@@ -34,5 +34,14 @@ assert.equal(stateAt([[2,3],[4,1]],4),1);
   assert.deepEqual([field('stss',4),field('stss',8)],[1,1]);
   assert.equal(bytes.indexOf('ctts',0,'latin1'),-1,'No composition offsets when frames are in order');
   assert.throws(()=>muxMp4({width:800,height:450,fps:30,description:null,samples}));
+}
+{ // Ground grid: nothing appears or disappears at a level change, and the density stays in range at any zoom.
+  const weight=(across,x)=>{const g=gridLevel(across);return x%g.coarse===0?1:x%g.fine===0?g.fineWeight:0;};
+  for(let across=20;across<2e6;across*=1.01){
+    const g=gridLevel(across),next=across*1.01;
+    assert.ok(across/g.fine>=12-1e-9&&across/g.fine<24+1e-9,'12 to 24 fine lines across at '+across);
+    assert.ok(g.fineWeight>0&&g.fineWeight<=1);
+    for(let k=0;k<=16;k++){const x=k*g.fine;assert.ok(Math.abs(weight(next,x)-weight(across,x))<0.02,'Line at '+x+' m changes smoothly between '+across+' and '+next);}
+  }
 }
 console.log('Playback checks passed: duplicate times, clamping, teleport cuts, quaternion shortest arc, state boundaries.');
