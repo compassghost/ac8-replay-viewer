@@ -312,6 +312,12 @@ vm.runInContext("load(m29)",context);
  assert.deepEqual(r.search,[true,false],'Found as a structure, not as a carrier');
  assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify([['Naval','SAM'],['Naval','TANK'],['Naval',null],['Naval','BATTLECRUISER'],['BuildingParent','DESTROYER'],['BuildingParent','LCAC']].map(([iconType,recordedLabel])=>killGroup({iconType,recordedLabel,tracks:{}},'type')))`,context)),['Ground vehicles','Ground vehicles','Ground vehicles','Naval','Naval','Naval'],'The Naval icon type is ground vehicles unless the label names a ship; ships and LCACs group as Naval');
  assert.equal(vm.runInContext("groundShape({id:990105,recordedLabel:'LCAC',tracks:{quaternion:[[0,0,0,0,1]]}})",context),'cube','An LCAC keeps the cube marker');vm.runInContext('shapeCache.delete(990105)',context);}
+{ // Units at the world origin, or a rounding trace off it, get no marker
+ vm.runInContext(`
+ const og=(id,p)=>({id,iconType:'AircraftCarrier',iconTypeCode:4,recordedLabel:null,isPlayer:false,isWingman:false,startTime:0,tracks:{position:[[0,...p,0],[10,...p,0]],quaternion:[[0,0,0,0,1,0]],state:[[0,67]]}});
+ load({schema:'ac8-tactical-replay',schemaVersion:1,source:{file:'origin-test'},mission:{MissionID:99},duration:10,events:[],units:[og(1,[0,0,0]),og(2,[0,5.8e-13,0]),og(3,[3.5e-9,0,0]),og(4,[300,0,0]),og(5,[0,0,40])]});time=5;draw();`,context);
+ assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(markers.map(m=>m.u.id).sort())',context)),[4,5],'Only the units with a real place are drawn');
+ vm.runInContext("load(m29);",context);}
 { // 3D orbit in Capture: the command carries --orbit 30, and the renderer turns the camera by footage time
  vm.runInContext("load(m29);follow=undefined;",context);const cap=()=>String(vm.runInContext("capCommand()",context));
  elem('follow').value='player';elem('follow').onchange();
