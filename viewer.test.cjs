@@ -426,5 +426,14 @@ vm.runInContext("load(m29)",context);
   vm.runInContext("setExportKind('video')",context);assert.equal(elem('expVideo').hidden,false);assert.equal(elem('expWallpaper').hidden,true);
   vm.runInContext("$('capPanelClose').onclick()",context);assert.equal(elem('capPanel').hidden,true);
 }
+{ // altitude lines: aircraft and their parts, not surface units
+  const shows=unit=>vm.runInContext('showsAltitude('+unit+')',context);
+  assert.equal(shows("{iconType:'Air',tracks:{}}"),true);assert.equal(shows("{iconType:'AirParent',recordedLabel:'V-22',tracks:{}}"),true);
+  for(const kind of ['Ground','Naval','Building','BuildingParent'])assert.equal(shows("{iconType:'"+kind+"',recordedLabel:'X',tracks:{}}"),false,kind+' has no altitude line');
+  vm.runInContext("unitMap.set(9000071,{id:9000071,iconType:'Air',tracks:{}});unitMap.set(9000072,{id:9000072,iconType:'BuildingParent',tracks:{}})",context);
+  assert.equal(shows("{component:true,iconType:'None',tracks:{parent:[[0,9000071]]}}"),true,'A part of an aircraft keeps it');
+  assert.equal(shows("{component:true,iconType:'None',tracks:{parent:[[0,9000072]]}}"),false,'A part of a ship does not');
+  vm.runInContext('unitMap.delete(9000071);unitMap.delete(9000072)',context);
+}
 const result={status:'passed',method:'Node DOM/canvas simulation',checks:['sample loads','play/pause changes clock','scrub updates events','reset restores start','another exported recording loads','altitude and corrected Y projection','top-down toggle','orbit and zoom','target ID selection and designation changes','pilot centered throughout playback and zoom','formation separation','selected aircraft follow and whole-mission release'],note:'Browser rendering not visually verified; local-file navigation was blocked by browser policy.'};
 fs.writeFileSync(path.join(__dirname,'viewer-validation.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));
