@@ -426,6 +426,27 @@ vm.runInContext("load(m29)",context);
   vm.runInContext("setExportKind('video')",context);assert.equal(elem('expVideo').hidden,false);assert.equal(elem('expWallpaper').hidden,true);
   vm.runInContext("$('capPanelClose').onclick()",context);assert.equal(elem('capPanel').hidden,true);
 }
+{ // optional local land layer: drawn only for a listed mission, and asked for only at a local address
+  let fills=0;const orig=ctx.fill;ctx.fill=rule=>{if(rule==='evenodd')fills++;};
+  vm.runInContext('localTerrain={missions:{[replay.mission.MissionID]:{rings:[[[0,0],[500,0],[500,500]]]}}};draw()',context);assert.equal(fills,0,'Terrain is off by default');assert.equal(elem('terrainRows').hidden,false,'Controls show once a layer is loaded');
+  elem('dp-contours').onchange({target:{checked:true}});assert.equal(fills,0,'Contour lines alone fill nothing');
+  elem('dp-terrain').onchange({target:{checked:true}});assert.equal(fills,1,'A listed mission draws its land');
+  vm.runInContext('localTerrain={missions:{999:{rings:[[[0,0],[500,0],[500,500]]]}}};draw()',context);assert.equal(fills,1,'Another mission draws no land');
+  vm.runInContext('localTerrain=null;draw()',context);assert.equal(fills,1,'No layer, no land');assert.equal(elem('terrainRows').hidden,true);ctx.fill=orig;
+  // a mission with a height grid: nothing breaks without WebGL, and with it the surface is copied onto the view once per draw
+  const hill='{missions:{[replay.mission.MissionID]:{mesh:{size:2,x0:0,y0:0,step:500,low:0,high:100,heights:\'AABkAAAAZAA=\'}}}}';
+  let copies=0;const was=ctx.drawImage;ctx.drawImage=()=>{copies++;};context.atob=text=>Buffer.from(text,'base64').toString('binary');
+  vm.runInContext('localTerrain='+hill+';draw()',context);assert.equal(copies,0,'No WebGL, no surface');
+  vm.runInContext("terrainGL={cv:{},gl:new Proxy({},{get:()=>()=>0}),program:0,meshes:new Map()};draw()",context);assert.equal(copies,1,'The surface is drawn');
+  assert.deepEqual(Array.from(vm.runInContext('terrainVertices(localTerrain.missions[replay.mission.MissionID].mesh).v.filter((v,i)=>i%6===2)',context)),[0,100,0,100],'Heights decode');
+  assert.equal(vm.runInContext("terrainVertices({size:2,x0:0,y0:0,step:1,low:0,high:1,sea:true,heights:'AAAAAAAAAAA='}).index.length",context),0,'Open sea has no surface');
+  assert.equal(vm.runInContext("terrainVertices({size:2,x0:0,y0:0,step:1,low:0,high:100,sea:true,heights:'AABkAAAAZAA='}).index.length",context),6,'A coast does');
+  ctx.drawImage=was;delete context.atob;vm.runInContext('localTerrain=null;terrainGL=null;showTerrain=showContours=false',context);
+  assert.equal(vm.runInContext('JSON.stringify([terrainTint(0),terrainTint(1)])',context),'[[5,16,40],[78,138,205]]');
+  const asked=[];context.fetch=url=>{asked.push(url);return Promise.resolve({ok:false});};
+  context.location={hostname:'example.github.io'};vm.runInContext('loadLocalTerrain()',context);assert.deepEqual(asked,[],'A published page does not ask for the local layer');
+  context.location={hostname:'localhost'};vm.runInContext('loadLocalTerrain()',context);assert.deepEqual(asked,['local/terrain.json']);delete context.fetch;delete context.location;
+}
 { // altitude lines: aircraft and their parts, not surface units
   const shows=unit=>vm.runInContext('showsAltitude('+unit+')',context);
   assert.equal(shows("{iconType:'Air',tracks:{}}"),true);assert.equal(shows("{iconType:'AirParent',recordedLabel:'V-22',tracks:{}}"),true);
