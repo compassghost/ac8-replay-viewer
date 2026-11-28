@@ -248,8 +248,8 @@ FIRE_AIM_DECENT_DEGREES = 5.0
 
 def player_fire_intervals(replay, player_id, duration):
     """The player's trigger, from record type 68 on the player object: a press (first payload byte 1) followed by a release
-    (first byte 0). Seen in Missions 1, 2 and 4 with matching press/release counts. Returns [[start, end], ...] or None when
-    the recording does not follow that pattern (Missions 23 and 28 do not), so nothing is guessed."""
+    (first byte 0). Seen in recordings of M1, M2, M4 and M5 with matching press/release counts. Returns [[start, end], ...] or
+    None when the recording does not follow that pattern (M23 and M28, for example), so nothing is guessed."""
     ev = []
     for rec in replay.records.values():
         if rec['type'] != 68 or rec['size'] < 24 or rec['payload'] + 4 > rec['size']:
@@ -324,9 +324,10 @@ def player_aim(player, victim, event):
 
 
 def mark_player_guns(doc, units, by_id, fire=None):
-    """The player's own gun rounds are NOT recorded as projectile objects (only AI rounds are), and the save has no
-    trigger record. A kill where the player's nose was pointed at the victim shortly before it died, within gun range, is
-    inferred to be a player gun kill. Evidence needed depends on what the projectile match offers:
+    """Most saves do not record the player's own gun rounds as projectile objects (M4 and M5, flown in the MiG-21bis, do). A kill
+    where the player's nose was pointed at the victim shortly before it died, within gun range, is inferred to be a player gun
+    kill. With trigger data (`fire`, record type 68) the trigger must also have been down, and the wider FIRE_AIM_* angles apply.
+    Evidence needed depends on what the projectile match offers (angles below are the ones used without trigger data):
       - no match, or a weak one (low confidence / collateral): nose within PLAYER_GUN_DEGREES
       - a decent match that missed by >= 50 m: nose within PLAYER_GUN_STRONG_DEGREES
       - a close match (< 50 m, high confidence): keep it, and with trigger data note that the player was also firing (playerFiring).

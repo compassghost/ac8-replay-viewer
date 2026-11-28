@@ -14,7 +14,8 @@
 python -m http.server 5678
 ```
 
-Open <http://localhost:5678/>. `serve.ps1` (Windows) and `serve.sh` (macOS/Linux) do the same thing and print the address.
+Open <http://localhost:5678/>. A package built with `package.ps1` also includes `serve.ps1` (Windows) and `serve.sh`
+(macOS/Linux), which do the same thing and print the address.
 
 ## 2. Deploy as a static site
 
@@ -143,6 +144,27 @@ python build_viewer.py --out index.html
 By default no replay is embedded. `python build_viewer.py --embed Replay13.json --out index.html` makes a self-contained copy that
 also works from `file://` (the page grows by the size of the replay).
 
+Tests:
+
+```powershell
+python test_ac8_replay.py
+```
+
+```powershell
+python test_terrain_convert.py
+```
+
+```powershell
+node playback.test.mjs
+```
+
+```powershell
+node viewer.test.cjs
+```
+
+`viewer.test.cjs` also needs `reference-viewer.html` (`python build_viewer.py`) and several replay exports that are not in the
+repository, so it does not run on a fresh clone.
+
 ## 6. Troubleshooting
 
 | Symptom | Fix |
@@ -157,12 +179,14 @@ also works from `file://` (the page grows by the size of the replay).
 
 ## Notes on data
 
-- Kill credit rule: a kill is credited to the projectile whose flight ends at the moment of destruction. Earlier hits that only
-  damaged the target, and projectile objects that merely linger after impact, do not win. The player's own gun rounds are not
-  recorded, so player gun kills are inferred from aim and are marked as such. Where the save has a usable trigger record (Missions 1, 2 and 4), a player gun kill needs the trigger down at the moment of the kill and the nose within
-  10 degrees of the victim (5 degrees to overrule a decent projectile match); a kill with the trigger up is never credited to the player's guns.
-  Without trigger data the rule is aim only: nose within 5 degrees (3 degrees to overrule a decent match), over the 2 s before the kill.
-- Weapon label: a projectile that accelerates (by 15% or more over its flight) is a missile; a constant-speed one is a gun.
+- Kill credit is experimental. A kill is credited to the projectile whose flight ends at the moment of destruction. Earlier hits
+  that only damaged the target, and projectile objects that merely linger after impact, do not win. Most saves lack the player's
+  own gun rounds, so player gun kills are also inferred from aim and are marked as such. Where the save has a usable trigger
+  record (recordings of Missions 1, 2, 4 and 5), such a kill needs the trigger down (or just released) and the nose within
+  10 degrees of the victim (5 degrees to overrule a decent projectile match). Without trigger data the rule is aim only: nose
+  within 5 degrees (3 degrees to overrule a decent match), over the 2 s before the kill. Full rules are in `FORMAT.md`.
+- Weapon label: a projectile that accelerates (by 15% or more over its flight) is a missile; a constant-speed one is a gun,
+  or a bomb if it is slow and falling. Some gun labels are doubtful (see `FORMAT.md`).
 - Slow, sparsely sampled shells (artillery) are kept for their whole flight; a projectile is only cut where it actually stops.
 - Units mounted on another unit (a ship's guns and missile cells, a tank's turret) are treated as parts of the parent: they get
   no label, kill marker or kill credit, unless **Track component kills** is on in Display Settings (it also credits AA guns, SAMs and other structures).

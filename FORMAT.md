@@ -1,37 +1,73 @@
 # Tactical replay format notes
 
-Investigated 2026-11-18 against local ACE COMBAT 8 executable build 26002268 (Steam app 2288340), and 19 existing `SavedVersion=32` saves. All binary scalars below are little-endian. This is a reverse-engineered layout for this version, not an official format specification.
+Reverse-engineered layout of `SavedVersion=32` replay saves, first investigated 2026-11-18 against ACE COMBAT 8 executable build 26002268 (Steam app 2288340) and last updated 2026-11-27. It is not an official format specification. All binary scalars are little-endian.
+
+The latest pass covered 19 saves of 16 missions (M1–M6, M17 and M22–M30); all of them pass the converter's structural validation. Figures below come from those saves unless a section says otherwise.
+
+**Mission numbers.** M*n* is the game's mission *n*, which is recorded as `MissionID` *n*+1. `MapPath` and the first entry of `StringList` use a third numbering, so always go by `MissionID`.
+
+**Confidence.** *Structural* facts are enforced by the parser. *Correlated* and *inferred* meanings are patterns that fit the saves examined; they are not decoded native definitions.
 
 ## What is established
 
-The postmission tactical replay is driven by saved object telemetry. Native debriefing actors consume a replay data manager; icons are meshes and their trail uses `NS_DebriefingRibbon`. It is not a pre-rendered movie or a collection of sprite frames. A web viewer can consume the telemetry without recreating the full game engine.
+The postmission tactical replay is driven by saved object telemetry. Native debriefing actors consume a replay data manager; icons are meshes and their trail uses `NS_DebriefingRibbon`. It is not a pre-rendered movie or a collection of sprite frames. A web viewer can consume the telemetry without recreating the game engine.
 
-Static native inspection identifies the active object hash-table traversal and selection flags, and asset inspection identifies the debriefing icon/ribbon classes. Binary parsing and structural validation independently agree across all 19 saves. State meanings and some event meanings below are correlations, explicitly separated from structural fields.
+Static native inspection identifies the active object hash-table traversal and selection flags, and asset inspection identifies the debriefing icon and ribbon classes. State meanings and event meanings are correlations, kept separate from structural fields.
 
 ## Outer save and compression
 
-The file begins with Unreal `GVAS`. `ac8_replay.py` locates the `ReplayFileHeader` tagged property and parses the following property list, rather than hard-coding the variable-sized GVAS preamble. FString uses signed int32 length including the terminator: positive UTF-8 byte count, negative UTF-16LE code-unit count.
+The file begins with Unreal `GVAS`. `ac8_replay.py` locates the `ReplayFileHeader` tagged property and parses the property list that follows, rather than hard-coding the variable-sized GVAS preamble. FString uses a signed int32 length including the terminator: a positive count is UTF-8 bytes, a negative count is UTF-16LE code units.
 
-Modern complete property tags contain FString name; a recursive type name tree (FString name, uint32 child count, children); uint32 serialized payload size; uint8 flags; optional uint32 array index (flag 1); optional 16-byte property GUID (flag 2); then the payload. `None` ends a property list. Flag 8 indicates native serialization, flag 16 carries a true Boolean, flag 32 is accepted; extension flag 4 is unsupported. The parser only implements the property shapes needed here. See the [CUE4Parse property-tag implementation](https://github.com/FabianFG/CUE4Parse/blob/master/CUE4Parse/UE4/Assets/Objects/FPropertyTag.cs) for broader UE context.
+Complete property tags contain an FString name; a recursive type-name tree (FString name, uint32 child count, children); a uint32 payload size; uint8 flags; an optional uint32 array index (flag 1); an optional 16-byte property GUID (flag 2); then the payload. `None` ends a property list. Flag 8 indicates native serialization, flag 16 carries a true Boolean, flag 32 is accepted, and extension flag 4 is unsupported. The parser only implements the property shapes needed here. See the [CUE4Parse property-tag implementation](https://github.com/FabianFG/CUE4Parse/blob/master/CUE4Parse/UE4/Assets/Objects/FPropertyTag.cs) for wider Unreal context.
 
-Relevant outer properties: `ReplayFileHeader`, `BufferSize`, `BufferFrontSize`, `BufferBackSize`, `bBufferCompressed`, `UncompressedBufferSize`, `Buffer`, `SavedVersion`. `Buffer` is a byte array with uint32 count preceding its bytes. Compressed buffers in these saves use a **raw LZ4 block**, without an LZ4 frame header. The supplied decoder checks match references, bounds and exact decoded length.
+Outer properties used: `ReplayFileHeader`, `BufferSize`, `BufferFrontSize`, `BufferBackSize`, `bBufferCompressed`, `UncompressedBufferSize`, `Buffer`, `SavedVersion`. `Buffer` is a byte array with a uint32 count before its bytes. Compressed buffers are a **raw LZ4 block**, without an LZ4 frame header. The decoder checks match references, bounds and the exact decoded length.
 
-`ReplayFileHeader` includes MissionID, LevelId, MapPath, GameDifficulty, TotalReplayTime, player plane information and other metadata. Preserve `MapPath`: mission IDs do not always equal physical mission-folder numbers. The converter exports selected mission metadata, not every header field; `--inspect` retains the parsed header.
+`ReplayFileHeader` includes `MissionID`, `LevelId`, `MapPath`, `GameDifficulty`, `TotalReplayTime`, `CreationTime`, `PlayerPlaneInfos` and other metadata. The converter exports selected mission metadata only; `--inspect` keeps the parsed header.
+
+## Loadouts
+
+`ReplayFileHeader.PlayerPlaneInfos` has four slots of `PlaneID`, `PlaneSWP1`, `PlaneSWP2`. Slot 0 is the player and slots 1–3 are the starting wingmen; an empty slot has `PlaneID` -1. For a wingman, the two weapon IDs are the preset pair of that aircraft. For the player, they are the special weapons chosen (the second is 0 when there is one).
+
+The decoded buffer's trailing data also names the player's loadout: `ReplayRetryData` → `LiveReplayBeginingStatus` holds `Weapon1` and `Weapon2` as `ELiveWeaponID::WID_<name>`. `add_missiles.py` prefers these names and falls back to its ID table. The same area holds checkpoint statuses (ammunition counts, and AI health and marks) that the converter does not parse.
+
+| Weapon ID | Name | Weapon ID | Name |
+| --- | --- | --- | --- |
+| 4 | 4AAM | 21 | QAAM |
+| 13 | HCAA | 24 | SASM |
+| 16 | LAAM | 26 | SFFS |
+| 17 | LACM | 27 | SOD |
+| 18 | LAGM | 28 | TLS |
+| 19 | LASM | 31 | XSDB |
+| 20 | MGP | 33 | MPBM |
+| | | 41 | IEWS |
+| | | 43 | UGBL |
+
+IDs the player has carried were checked against the in-save names. Wingman-only IDs (17, 28, 33, 41) are matched to a community database's wingman weapon pairs.
+
+| Plane ID | Aircraft | Plane ID | Aircraft |
+| --- | --- | --- | --- |
+| 7010 | F/A-18C | 19010 | EA-36 |
+| 9010 | probably Su-34 | 25010 | F-15E |
+| 13010 | A-6E | 27010 | MiG-21bis |
+| 14010 | Rafale M | 29010 | MiG-31B |
+| 18010 | FA-36 | 38010 | ADFX-02 |
+
+Plane names are identifications from known loadouts, not strings read from the header. A wingman who joins part-way through a mission has no header slot. In M28 the late wingman Little Bee spawns with a group of Rafale M units, and `add_missiles.py` takes the aircraft from that group.
 
 ## Decoded buffer and virtual addresses
 
-Decoded bytes comprise a front record region, a compacted back record region, and a trailing tagged `LiveReplaySystemSaveGame` section. The trailing section includes `StringList` and `NamedHashToIDMap`; these are available through inspection.
+Decoded bytes hold a front record region, a compacted back record region, and a trailing tagged `LiveReplaySystemSaveGame` section. The trailing section includes `StringList` and `NamedHashToIDMap`.
 
 At byte zero the 16-byte buffer header contains four uint32 values:
 
 | Offset | Meaning |
 | --- | --- |
-| 0 | Front end, matching BufferFrontSize |
+| 0 | Front end, matching `BufferFrontSize` |
 | 4 | Virtual start address of the back region |
 | 8 | Root record virtual address |
-| 12 | Unresolved allocator/tail value |
+| 12 | Unresolved allocator or tail value |
 
-Native allocation uses a 96 MiB address space. A record pointer refers to a virtual address, not necessarily its compact file offset. Front addresses map directly; back addresses map to `BufferFrontSize + pointer - virtualBackStart`. `-1` is the linked-list sentinel. The converter indexes both physical regions and rejects pointers that do not refer to indexed record boundaries.
+Native allocation uses a 96 MiB address space. A record pointer is a virtual address, not necessarily a compact file offset. Front addresses map directly; back addresses map to `BufferFrontSize + pointer - virtualBackStart`. `-1` is the linked-list sentinel. The converter indexes both regions and rejects pointers that do not land on a record boundary.
 
 Every record begins:
 
@@ -41,162 +77,287 @@ Every record begins:
 | 2 | uint8 | Payload offset in 4-byte units |
 | 3 | uint8 | Record type |
 
-Timestamped track records additionally have int32 next at +4, int32 previous at +8, float32 seconds at +12. Many event records have int32 target object ID at +16, with payload at +20. Always use each record's own payload offset.
+Timestamped track records also have an int32 next pointer at +4, an int32 previous pointer at +8 and float32 seconds at +12. Many event records have an int32 object ID at +16. Always use each record's own payload offset: bytes between the fixed fields and the payload can be alignment padding with leftover values.
 
 ## Active object table: critical pitfall
 
-The root record is type 2. Its payload contains 2048 signed int32 hash-bucket pointers (8192 bytes). Walk each bucket's type 3 object chain using +4 as the next pointer. **Do not scan all type 3 records and assume they are active.** The compacted back region can retain stale object headers from an earlier recording. Native enumeration follows the root table, and the converter does the same. Root +4 is not a reliable count of active objects.
+The root record is type 2. Its payload contains 2048 signed int32 hash-bucket pointers (8192 bytes). Walk each bucket's chain of type 3 objects using +4 as the next pointer. **Do not scan all type 3 records and assume they are active.** The compacted back region can keep stale object headers from an earlier recording. Native enumeration follows the root table, and so does the converter. Root +4 is not a reliable count of active objects.
 
 Each active type 3 object occupies 80 bytes:
 
 | Offset | Type | Meaning |
 | --- | --- | --- |
-| 4 | int32 | Next object in hash bucket |
+| 4 | int32 | Next object in the hash bucket |
 | 8 | int32 | Unresolved |
 | 12 | int32 | Object ID |
 | 16 | int32[8] | Channel heads; -1 means absent |
-| 48 | uint16 | Index into trailing StringList for recorded display label; 65535 means absent |
-| 50 | uint16 | Flags; debrief selection tests `flags & 0x21`; player tests `flags & 4` |
+| 48 | uint16 | Index into `StringList` of the recorded display label; 65535 means none |
+| 50 | uint16 | Flags: debriefing selection tests `flags & 0x21`, the player tests `flags & 4`, projectiles have `flags == 2` |
 | 52 | uint8 | Icon type enum |
-| 53 | uint8 | Category code; code 24 is special-cased as wingman in native code |
-| 54 | uint8[2] | Unresolved extra codes |
-| 56 | float64[3] | Icon offset, retained in native **centimeters** |
+| 53 | uint8 | Category code; 24 is special-cased as wingman in native code |
+| 54 | uint8[2] | Unresolved codes |
+| 56 | float64[3] | Icon offset, in native **centimeters** |
 
-The category code is **not** proven to be the exported `ELiveGameObjectUniqueType` enum. Do not map it using that unrelated enum. `enums.json` contains the recovered icon enum and subtype enum. Codes include Air=1, Naval=3, Ground=5, LandBattleShip=11, Drone1=18 and Drone2=19.
+The category code is **not** proven to be the exported `ELiveGameObjectUniqueType` enum, so do not map it through that enum. `enums.json` holds the recovered icon enum and subtype enum. Observed codes include Air=1, Naval=3, Ground=5, LandBattleShip=11, Drone1=18 and Drone2=19.
+
+Most active objects are not debriefing units. In M28, 883 of 17,978 are; 17,073 are projectiles.
 
 ## Object channels
 
 | Channel | Record types | Payload |
 | --- | --- | --- |
-| 0 | 232â€“233 | int32 parent ID, uint16 socket string index, uint16 unresolved |
-| 1 | 234â€“237 | Three float64 translation components |
-| 2 | 238â€“241 | Four float32 quaternion components x,y,z,w |
-| 3 | 242â€“245 | Three float64 auxiliary/relative translation components |
-| 4 | 246â€“249 | Four float32 auxiliary/relative quaternion components |
-| 5 | 250â€“251 | Complex player/flight state; not interpreted or exported |
-| 6 | Unresolved | No established interpretation |
-| 7 | 252â€“253 | uint32 state mask at payload start; remaining bytes unresolved |
+| 0 | 232–233 | int32 parent ID, uint16 socket string index, uint16 unresolved |
+| 1 | 234–237 | Three float64 translation components |
+| 2 | 238–241 | Four float32 quaternion components x, y, z, w |
+| 3 | 242–245 | Three float64 auxiliary (relative) translation components |
+| 4 | 246–249 | Four float32 auxiliary (relative) quaternion components |
+| 5 | 250–251 | Complex player flight state; not interpreted or exported |
+| 6 | 252 | One uint32, on guided projectiles; see [Projectile channel 6](#projectile-channel-6) |
+| 7 | 252–253 | uint32 state mask at the payload start; remaining bytes unresolved |
 
-Translation is in Unreal centimeters; JSON converts track positions and event locations to meters. Raw Unreal X/Y are horizontal and Z is up. No latitude/longitude, north orientation or geographic origin has been recovered. Parent/socket composition is not implemented. Retain parent and auxiliary tracks for future reconstruction; treating every track as an independent world-space marker may misplace attached objects.
+Translation is in Unreal centimeters; the JSON converts track positions and event locations to meters. Raw Unreal X and Y are horizontal and Z is up. No latitude and longitude, north direction or geographic origin has been recovered. The converter does not compose parent or socket transforms (the viewer does, for components), and it keeps parent and auxiliary tracks for that purpose. Treating every track as an independent world-space marker misplaces attached objects.
 
-Position samples occur around 5 Hz for the players in the four exported samples. Do not assume a fixed rate for all tracks. Timestamps are float32 seconds and may repeat at checkpoints or phase transitions. At equal timestamps the reference sampler keeps the last linked record. Normal record types 234/238/242/246 are treated as interpolation eligible; the remaining variants are conservatively exported as discontinuities. Exact variant semantics and native interpolation are unresolved.
+Sampling rates differ between objects: about 5 positions per second for the player, fewer for other aircraft. Timestamps are float32 seconds and may repeat at checkpoints or phase transitions. At equal timestamps the reference sampler keeps the last linked record. Record types 234, 238, 242 and 246 are treated as interpolation-eligible; the other variants are conservatively exported as discontinuities. The exact variant meanings and native interpolation are unresolved.
 
-## State and events: confidence limits
+## Event record types
 
-The exported state is always a raw uint32 mask. In sampled recordings:
+| Type | Attached to | Observed meaning | Confidence |
+| --- | --- | --- | --- |
+| 24 | unit | float32 resembling health, written when a unit takes damage | correlated |
+| 25 | unit | accompanies destruction | correlated |
+| 28 | unit | damage-like values | unresolved |
+| 29 | unit | three float64 location near a destruction | correlated |
+| 37 | projectile | 4 bytes at spawn, often 0.0 or a time a few seconds before launch | unresolved |
+| 38 | projectile | [hit record](#hit-record-type-38): time, position, surface normal, what was hit | correlated |
+| 39 | projectile | 4 bytes | unresolved |
+| 68 | player | [trigger press and release](#player-trigger-type-68) | correlated |
+| 69, 71 | player | [weapon selection](#player-weapon-selection-types-71-and-69) | correlated |
+| 120 | two child units | 32 bytes, 20–30 per second | unresolved |
+| 149 | player | flight-control stream (axes 25–31); no trigger channel | correlated |
 
-| Bit | Correlated interpretation |
-| --- | --- |
-| 0 | Existence; falling edge correlates with removal |
-| 1 | Alive; falling edge correlates with destruction |
-| 2 | Target designation |
-| 6 | Enemy affiliation |
-| 7 | Allied affiliation |
+The converter copies the raw payload hex of event records below type 232 that belong to exported units into `rawUnitEvents`, excluding types 2–5 and the high-volume type 149. Records attached to projectiles (including type 38) are therefore **not** in the JSON. Not every byte or channel is exported, so the original save remains the source of truth.
 
-Other bits remain unresolved. These are observations, not an exact native enum. Reference coloring uses this approximation. Record type 24 carries a float resembling health. Type 25 correlates with destruction, and type 29 carries a three-float64 location nearby in time. Across the four exported samples, all 119 falling-alive-bit events match type 25 and a nearby type 29 location. Exported destruction events are marked `confidence: correlated`; nearby location matching uses a 0.25-second window. No attacker, weapon or kill-credit association is established.
+## State and destruction
 
-The converter includes raw payload hex for selected-unit event records below 232 with an event-style header, excluding structural types 2â€“5 and high-volume type 149 player controls. It does not export every buffer byte or every channel. Original saves should remain the source of truth for further reverse engineering.
+The exported state is always a raw uint32 mask. Observed correlations:
+
+| Bit | Value | Interpretation |
+| --- | --- | --- |
+| 0 | 1 | Existence; a falling edge correlates with removal |
+| 1 | 2 | Alive; a falling edge correlates with destruction |
+| 2 | 4 | Target designation |
+| 3 | 8 | Unresolved; part of common masks, and toggles on the escort UAVs of M26 and M29 |
+| 4 | 16 | Unidentified (see below) |
+| 6 | 64 | Enemy affiliation |
+| 7 | 128 | Allied affiliation |
+
+Other bits are unresolved. These are observations, not a native enum, and the viewer's colors rely on them as an approximation.
+
+Bit 4 has been seen in mask 91 (bits 0, 1, 3, 4 and 6). In M28, F-4E units carry it at about 134 s, four F-15C units spawn with it at 264 s and turn allied (mask 139) at 324 s, and a group of allied Rafale M units with Little Bee spawns with it at 1051.5 s and turns allied at about 1094 s. Bit 6 is also set in that mask, so it must not be read as "enemy" while bit 4 is set. The viewer shows these units as unidentified (yellow).
+
+Across four early sample exports, all 119 falling alive-bit events matched a type 25 record and a nearby type 29 location. Exported destruction events are marked `confidence: correlated`, and location matching uses a 0.25-second window. No record found so far names an attacker or a weapon for a destruction.
+
+## Names and strings
+
+- `StringList` is a mixed pool of recorded strings, not only display labels: level and cinematic paths, weapon blueprints, actor names (`WingmanObj_00_Coster_0`, `WingmanUnit_00_Kate_0`, `AObj01_Air_0_av8b_1`, `EObj01_W1_Bomber_6_tu95_0`), voice and event IDs (`Wingman_Coster_Hit_Enemy`, `LIVE_Harrier_A`) and faction or squad tags (`Ally_Brand`, `Ally_Shark`). Display labels (TU-95, Noise, TASHA, LITTLE BEE, SHADOW 22/ARES) are plain English literals in this pool, not localization keys.
+- An object's label is the string at the index in its header. M28 examples: 36 TU-95, 37 MIG-29A, 38 MIRAGE 2000-5, 39 Noise, 40 TASHA, 238 TU-160, 468 B-1, 573 LITTLE BEE. Labels are recorded strings, not proof of a particular 3D mesh, and do not establish radar lock.
+- `NamedHashToIDMap` maps a uint32 name hash to an object ID. Its values are distinct, and every debriefing unit in all 19 saves (4,325 of 4,325) appears among them. Many values have no active object record. The hash function is not identified: CRC32, FNV, Unreal `StrCrc32`, `Strihash` and `MemCrc32`, and an attempted CityHash32, did not match any `StringList` entry. [Hit records](#hit-record-type-38) now pair many actor names with unit IDs, which gives known pairs to test further hash candidates against.
+- Harrier voice names (`LIVE_Harrier_A`, `E`, `I`) line up with Jackpot 1, 5 and 9. This is circumstantial until the hash is identified.
+
+## Projectiles
+
+Objects with `flags == 2`, no label and no state channel are projectiles. A projectile's first sample is within a few meters of its shooter at launch. Projectile objects can linger at the impact point for several seconds, so a projectile being present is not proof that it is still flying; the converters cut each track at the first stationary segment.
+
+- **Guided and unguided.** Missiles and bombs have channel 6; gun rounds and the Moon 11 railgun slugs do not. This separates guided from unguided projectiles and nothing finer.
+- **Weapon type.** Projectile object headers are identical, and nothing found names a projectile's model or owner. The converters infer the shooter (the nearest unit to the first sample, within 60 m) and the class from the flight: acceleration means a missile, a constant speed means a gun round.
+- **A known weakness of that rule.** Among destructions the viewer credits to a gun projectile, 61 of 172 used a projectile with channel 6, which gun rounds are otherwise not observed to have. Treat those gun labels as doubtful.
+- **Player gun rounds are recorded in some saves only.** M4 and M5, both flown in the MiG-21bis, hold 1,762 and 2,804 unguided projectiles starting at the player. The other recordings hold almost none (0 to 5, which may be a neighbor's rounds). Whether the aircraft is the reason is not established.
+
+### Projectile channel 6
+
+Channel 6 holds records of type 252, 24 bytes each: header, next (+4), previous (+8), float32 time (+12) and one uint32 at +16 (+20 is 0 in the M28 and M29 probe). The uint32 reads as a kind (low byte: 0, 1 or 2), a category (second byte) and a 16-bit value. It is **not** a shooter, victim or weapon ID as far as the tests below show:
+
+- **Kind 2** (the first record on most missiles) has the same category and value for every shooter in a mission, whatever the weapon: M28 `(2, 33)`, M26 `(2, 39)`, M29 `(2, 144)`, M30 `(2, 135)`.
+- **Kind 1** repeats about 20 s apart, and the last record can come 20 s after the first, the missile lifetime. It is not a victim ID or type: M30 has 27 distinct values over 97 kills, M28 153 over 307, M26 38 over 78, and one value maps to several victim labels.
+- **Kind 0** is almost unique per victim (M30 64 distinct values for 64 victims); possibly an instance hash, not decoded.
+- **Chains** in M28: (2, 1, 1) occurs on 784 projectiles, 4 of them attributed to a kill; (0, 1, 1) on 266, 223 attributed; (1, 1) on 840, 75 attributed. A first record of kind 0 therefore tends to mark a missile that hit a tracked vehicle, possibly guidance or lock state.
+- Comparisons against `NamedHashToIDMap` keys and object header +8 found no matches.
+
+## Hit record (type 38)
+
+A type 38 record marks where and when a projectile struck something or detonated. The converters and viewer **do not use it yet**.
+
+### Layout
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| 12 | float32 | Time in seconds |
+| 16 | int32 | Projectile object ID |
+| P + 0 | float64[3] | Position, centimeters |
+| P + 24 | float64[3] | Unit vector, apparently the surface normal; all zero for some unnamed records |
+| P + 48 | uint16 | `StringList` index of the level that owns what was hit; 65535 if none |
+| P + 50 | uint16 | `StringList` index of the actor or component hit; 65535 if none |
+| P + 52 | uint32 | Surface code in the low byte; bit 8 (256) marks a named unit or object |
+
+P is the record's payload offset. Records are 80 or 88 bytes with the same 56-byte payload: P is 24 or 32 so that the payload starts on a 16-byte boundary (true of all records).
+
+### Evidence
+
+8,229 records in 19 saves. The two M1 recordings played with guns only have none.
+
+- **Belongs to a projectile.** 8,227 name an active projectile object, 8,186 of them guided (with channel 6). One projectile has two records.
+- **Time.** 8,150 fall within 0.1 s of the end of the projectile's flight, typically 0.017 s (about one frame) after its last moving sample.
+- **Position.** Compared with the projectile's last position extrapolated to the record time, the median difference is 3.6 m, 90% are within 10 m and 99% within 19 m.
+- **Normal.** All 1,481 hits in sea levels have the vector (0, 0, 1) and surface code 9. Terrain hits use codes 5, 9 and 11, mostly with upward vectors. The vector usually opposes the direction of flight.
+
+### What was hit
+
+| Kind | Records | With a type 24 damage record within 1 ms |
+| --- | --- | --- |
+| Named unit or object (bit 8 set) | 2,792 | 2,073 |
+| Other named: scenery, terrain, sea (bit 8 clear) | 5,212 | 482 (probably splash damage) |
+| Unnamed, code 100 | 125 | 123 |
+| Unnamed, code 102 | 97 | 1 |
+| Other unnamed | 3 | 1 |
+
+For the named-unit hits, the same damage test shifted by 0.37 s matched none.
+
+- **Names identify units.** Taking hits that damaged exactly one unit, 432 level-and-actor names occur at least twice; 422 of them always damaged the same unit (1,040 of 1,057 hits). Aircraft type codes inside the names (`f04e`, `tu95`, `ms29a`, `f22a`) agree with the damaged unit's recorded label. The exceptions are mostly generic names (`Actor_64`, `Obj_Deck3`, hangar map objects) shared by several units, so a name is not guaranteed unique.
+- **No unit ID.** The record carries strings, not an object ID. Linking a name to a unit currently needs the damage record at the same instant. In 443 of the named-unit hits that did damage, two or more units were damaged at once.
+- **Named hits without damage** (719): 457 carry a name that no single-unit damage links to a unit, 142 name a unit already destroyed and 120 a unit still alive.
+- **Code 100** (zero vector) looks like a proximity detonation: the damaged units are fighters and drones, a median 31 m from the recorded point.
+- **Code 102** (vector straight up) looks like a detonation that damaged nothing, such as an interception; see [escort UAVs](#escort-uavs-moon-11-inconclusive).
+
+### Coverage
+
+A missing record does not mean much on its own. Many guided projectiles that miss and time out have none.
+
+| Guided projectiles by inferred shooter | Hit a named unit | Hit scenery | Unnamed | No record |
+| --- | --- | --- | --- | --- |
+| Player | 872 | 249 | 44 | 372 |
+| Wingmen | 348 | 547 | 148 | 745 |
+| Others or unknown | 1,572 | 4,387 | 18 | 1,509 |
+
+Unguided projectiles almost never have one (41 records).
+
+Share of destructions with a hit record naming that unit within 0.05 s, using the name links above:
+
+| Victim | Destructions | With such a record |
+| --- | --- | --- |
+| Aircraft | 995 | 497 (50%) |
+| Ships, ground units and buildings | 1,302 | 353 (27%) |
+| Components and other objects | 666 | 22 (3%) |
+
+The component figure is probably low partly because the name links only use hits that damaged a single unit.
+
+### Compared with the viewer's attribution
+
+For the 872 destructions with such a record, the current [attribution](#kill-attribution-inferred) chose the same projectile 761 times and another projectile from the same inferred shooter 59 times. It credited nobody 33 times, a player gun kill without a projectile 3 times, and a different or unknown shooter 16 times.
+
+Separately, 82 destructions are credited to a projectile whose own hit record shows it striking a different unit at another time. The hit record names no shooter, and the shooter is still inferred from the launch position in both methods. A hit at the moment of death is also not proof that it dealt the decisive damage.
+
+## Kill attribution (inferred)
+
+`attribute_kills.py` stores `events[].attacker`. It is **experimental**: a geometric inference, not a recorded kill credit, and limited by what the save holds. In particular, weapon types are not recorded for other aircraft.
+
+- The credited projectile is the one whose flight ends at the destruction, within 200 m of the victim. Flights ending within 1 s of it are preferred, closest first. The shooter must be within 60 m of the projectile's first sample.
+- Confidence is `inferred-high` for a miss under 50 m, or under 100 m when the flight ends within 0.5 s of the destruction; otherwise `inferred-low`.
+- A flight that ended more than 2 s before the destruction is not considered, so a delayed death goes uncredited or to another projectile. One M26 cruiser was hit at 81.6 s (health 131 to 127) and destroyed 6.3 s later.
+- A lone slow gun round with no burst around it is not counted as evidence.
+- A weak match soon after, and near, another kill is relabelled `inferred-collateral` and credited to that kill's shooter.
+- A projectile is not proof of a hit: gun rounds do not home or explode near a target, and overlapping missiles, friendly fire, wreckage and collisions can all be misattributed.
+- **Player gun kills** (`inferred-aim`). A kill is credited to the player's guns when the nose pointed at the victim within 1.5 km during the 2 s before death: within 5 degrees (3 to overrule a decent projectile match), or with usable trigger data, only while the trigger was down and within 10 degrees (5 to overrule). A match that missed by under 50 m and has high confidence is never overruled. The rule exists because most saves lack the player's gun rounds. It was validated on early guns-only recordings.
+
+## Missiles and bombs fired
+
+`add_missiles.py` infers, per unit, the launches in `fire`. The shooter is the unit nearest the first sample. A **bomb** is a projectile that releases children (projectiles starting away from every unit but within 60 m of another projectile in flight, or one that ended up to 0.3 s earlier): two or more make it one bomb, and the children are not counted as missiles. A falling, non-accelerating projectile released near a unit is also a bomb, and releases within 3 s form one drop. Gun rounds are deliberately not counted. A plain powered bomb with no children is counted as a missile.
+
+## Player trigger (type 68)
+
+The player object carries type 68 records with a 4-byte payload: a first byte of 1 is a press and 0 a release (the other three bytes differ per recording; a bare `00000000` also appears at release). In recordings of M1, M2, M4 and M5 the presses and releases pair up and `attribute_kills.py` stores them as `playerFire.intervals`. One missile-armed M1 recording and the other missions do not follow the pattern, so no trigger data is used there.
+
+## Player weapon selection (types 71 and 69)
+
+A type 71 record with payload `04000000` is a press of the weapon-cycle button. Each has a type 69 record within 0.05 s whose payload is `001df547` ("D") or `0013f547` ("3"). Forward cycling runs standard → first special → second special → standard:
+
+- With two specials the pattern is D, 3, 3: D selects the first special, the following 3s the second special and the standard weapon.
+- With one special the pattern alternates D (special) and 3 (standard).
+
+The sequence was checked by hand against one test recording, and only forward cycling has been examined. `add_missiles.py` uses it to set `missiles[].weapon` for player launches. With two specials it names launches only when the whole sequence is regular; it was irregular in M23, M24, M25 and M27 (a skipped empty weapon is one possible cause). With one special the latest press names the weapon even if the sequence is irregular.
+
+## Wingman weapons
+
+A wingman carries the standard missile plus the preset pair in the header slot. `add_missiles.py` names a launch only when one candidate remains: the standard missile locks within 2,000 m, an air-to-air special needs an aircraft target and a ground special a ground or ship target. The target is the unit nearest the projectile's last sample. Callsigns are not tied to slots; the wingmen present take the filled slots in object ID order, and a mission is skipped if the counts differ. All of this is inference.
+
+## Escort UAVs, Moon 11 (inconclusive)
+
+Patterns seen in M26 and M29 only, with small samples. Nothing in the export or viewer uses them. In M26 Moon 11 is the aircraft labelled `Unknown` (not yet identified in the mission), matched by the same projectile signature, so likely but not certain.
+
+- **Railgun.** Slugs at 7,300–11,900 m/s fly 2.0–2.75 s, are sampled only 2–4 times and come in salvos of three about 0.3 s apart. Two speed families recur, about 11.3–11.9 km/s and 7.3–8.1 km/s (M29: 2:31.0, 3:52.2, 5:35.1, 5:52.6; M26: 12:19.1, 12:22.1, 12:39.7, and two at 9:54). Moon 11's missiles cap at 833 m/s like other non-player missiles but fly up to 13.5 s.
+- **UAVs** (`ESCORT UAV` in M29, `UNKNOWN UAV` in M26) have no projectiles or fire records. Their state mask toggles between 67 and 75, which is bit 3.
+- **Possible shield.** Missiles ending 25–60 m from a UAV: M29 41 cases (38 with bit 3 clear), M26 12 cases (8 clear).
+- **Possible laser.** Missiles ending in mid-air before 7 s, at least 150 m from any unit and within 2 km of a UAV: M29 11 cases (8 with bit 3 set), M26 7 cases (7 set).
+- **Possible meaning of bit 3:** clear means shield up, set means laser active. Not proven.
+- **Hit records support interception.** Of 41 shield-like endings in M29, 38 have an unnamed code 102 [hit record](#hit-record-type-38); in M26, 8 of 10 examined do, as do all 7 laser-like endings there. M29's laser-like endings mostly hit scenery instead (12 of 14 examined), so that group is less clear. The endings were re-selected for this test, so counts differ slightly from the ones above.
+- **Type 120** records exist only on Moon 11's child unit (M29, first 22 s) and on an X-40 nose unit's `LASER DESIGNATOR` child (M29, from about 7:39). The payload holds a constant triple and undecoded fields; any link to lasers is a guess.
+
+## Sections (scene cuts)
+
+Derived, not a native field. `detectSections` in `playback.mjs` finds times where the player's position jumps more than 2 km between samples less than 1 s apart (scene transitions: the player and wingmen teleport, scene-specific units spawn and others end). M29 has cuts at 458.9 s and 465.3 s. A `sections` array of start times in the replay JSON overrides detection. The viewer marks them on the timeline, offers previous and next section buttons, breaks trails and resets the dynamic camera.
 
 ## JSON interface, schema version 1
 
-Root: `schema="ac8-tactical-replay"`, `schemaVersion=1`, `source` (filename, SHA-256, savedVersion), `mission`, `duration` in seconds, `coordinates`, `units`, `events`, `healthEvents`, `rawUnitEvents`, `validation`, `warnings`.
+Root, written by `ac8_replay.py`: `schema="ac8-tactical-replay"`, `schemaVersion=1`, `source` (file name, SHA-256, `savedVersion`), `mission`, `duration` in seconds, `coordinates`, `units`, `events`, `healthEvents`, `rawUnitEvents`, `validation`, `warnings`.
 
-Each unit retains id, classIndex (legacy name for the label string index), flags, iconTypeCode, categoryCode, extraCodes and iconOffset, and adds labelStringIndex, recordedLabel, iconType, isPlayer, isWingman, startTime and tracks. Sample annotations may additionally provide displayName and nameSource; these are kept separate from the recorded label. **iconOffset alone retains centimeters**; position and relativePosition tracks and event positions are meters. Track rows:
+Each unit has `id`, `classIndex` (legacy name for the label index), `flags`, `iconTypeCode`, `categoryCode`, `extraCodes`, `iconOffset`, `labelStringIndex`, `recordedLabel`, `iconType`, `isPlayer`, `isWingman`, `startTime` and `tracks`. Hand-added `displayName` and `nameSource` annotations are kept apart from the recorded label and are lost on re-export. `iconOffset` alone stays in centimeters. Track rows:
 
 ```text
 position / relativePosition:     [seconds, x, y, z, stepIntoSample]
 quaternion / relativeQuaternion: [seconds, x, y, z, w, stepIntoSample]
-parent:                         [seconds, parentId, socketStringIndex, unknown16]
-state:                          [seconds, rawBitMask]
+parent:                          [seconds, parentId, socketStringIndex, unknown16]
+state:                           [seconds, rawBitMask]
 ```
 
-`stepIntoSample=1` means hold the previous pose until this sample's timestamp, then jump. Before/after track bounds the supplied sampler clamps to endpoints; use state/lifetime logic to determine visibility. Linear translation and normalized shortest-arc SLERP are provided as practical reference behavior. They are not proven identical to the native decoder.
+`stepIntoSample=1` means hold the previous pose until this sample's time, then jump. Outside a track's time range the reference sampler clamps to the end points; use state and lifetime to decide visibility. Linear translation and shortest-arc SLERP are practical reference behavior, not proven identical to the game's.
 
-Events contain time `t`, unitId, type (`destroyed` or `removed`), source and confidence; destruction may include position and recordTime. Raw events contain t, unitId, recordType and payloadHex. Health events include a correlated scalar value. Array samples preserve native precision in JSON number form; large coordinate offsets may benefit from a local rendering origin.
+`events` hold `t`, `unitId`, `type` (`destroyed` or `removed`), `source` and `confidence`; a destruction may add `position` and `recordTime`. `rawUnitEvents` hold `t`, `unitId`, `recordType` and `payloadHex`. `healthEvents` hold a correlated scalar value.
+
+Added by the later scripts (all inferred):
+
+| Field | Script | Contents |
+| --- | --- | --- |
+| `events[].attacker` | `attribute_kills.py` | `unitId`, `weapon` (`missile`, `gun`, `bomb`, `collateral`), `confidence`, and the evidence: `projectileId`, `missDistance`, `launchDistance`, `impactTime`, `secondsImpactToDeath`, or for aim and collateral credits `distance`, `angleOffNose`, `triggerDown`, `replacedMatch`, `afterVictimId`, `distanceToEarlierKill`, `secondsAfter`. A credit may carry `playerFiring`. |
+| `playerFire` | `attribute_kills.py` | `unitId`, `intervals` `[[start, end]]`, `source`; absent without usable trigger data |
+| `missiles` | `add_missiles.py` | `id`, `shooterId` (may be null), `t0`, `t1`, `track` `[[t, x, y, z]]`, optional `weapon` |
+| `fire` | `add_missiles.py` | Per unit ID: `m` (missile launch times) and `b` (`[time, count]` per bomb or drop) |
+| `playerLoadout` | `add_missiles.py` | `planeId`, `spwIds`, `slots`, `presses`, `cycleRegular` |
+| `wingmanLoadouts` | `add_missiles.py` | `unitId`, `callsign`, `planeId`, `weapons` |
+
+`round_export.py` rounds unit tracks (times to ms, positions to cm, quaternions to 4 decimals) and notes this in `warnings`.
 
 ## Native evidence anchors
 
-For the inspected executable, preferred image base is `0x140000000`. Static addresses are build-specific and some entry points jump to relocated bodies:
+For the inspected executable the preferred image base is `0x140000000`. Static addresses are build-specific, and some entry points jump to relocated bodies.
 
-| Address | Observed function/behavior |
+| Address | Observed function |
 | --- | --- |
 | 0x147836d80 | Replay buffer initialization, 96 MiB capacity |
 | 0x147836e60 | Forward record allocation and packed record header |
 | 0x1478374f0 | Root record and 2048-bucket table initialization |
-| 0x147838a10 | Active object-table enumeration and debrief flag selection |
+| 0x147838a10 | Active object-table enumeration and debriefing flag selection |
 | 0x14782e290 | Debriefing initialization calling enumeration |
 | 0x147831390 | Debriefing unit initialization |
 | 0x147833720 | Unit role selection; player flag and wingman category special case |
 | 0x147848080 | Unit registration |
-| 0x146df78a0 â†’ 0x158daf5c0 | Debrief decoder constructor; speed defaults 1, 3, 6, subject to asset settings |
+| 0x146df78a0 → 0x158daf5c0 | Debriefing decoder constructor; speeds default to 1, 3 and 6, subject to asset settings |
 
-Relevant asset paths include `/Game/Maps/Menu/Briefing/PL_Debriefing`, `/Game/Blueprints/BriefingDebriefing/Debriefing/BP_DebriefingIcon`, `BP_DebriefingKillMarkManager`, `DA_BriefingDebriefingSettings`, and `/Game/BriefingDebriefing/Common/Icon/Niagara/NS_DebriefingRibbon`. Native classes include `ALiveDebriefingDecoder` and `ALiveDebriefingUnitActor`.
+Relevant asset paths include `/Game/Maps/Menu/Briefing/PL_Debriefing`, `/Game/Blueprints/BriefingDebriefing/Debriefing/BP_DebriefingIcon`, `BP_DebriefingKillMarkManager`, `DA_BriefingDebriefingSettings` and `/Game/BriefingDebriefing/Common/Icon/Niagara/NS_DebriefingRibbon`. Native classes include `ALiveDebriefingDecoder` and `ALiveDebriefingUnitActor`.
 
-## Remaining work for faithful reproduction
+## Open questions
 
-Resolve absolute versus relative transform selection, parent socket transforms and icon offsets; recover exact checkpoint/teleport variant behavior and native interpolation; establish the full state mask and scripted visibility; recover dynamic label updates and remaining hash identities; align mission map geometry; recover exact icon scaling, trail fade and camera behavior; validate event semantics and kill credit across more missions and gameplay modes. The current toolkit supports an approximate telemetry viewer now, with these gaps explicit.
-
-Label lookup was corroborated in six exported saves. Mission 29 examples: index 36 TU-95, 37 MIG-29A, 38 MIRAGE 2000-5, 39 Noise, 40 TASHA, 238 TU-160, 468 B-1, 573 LITTLE BEE. Labels are recorded strings, not proof of a particular 3D mesh, and do not establish radar lock.
-
-
-## Name-source findings (2026-11-18)
-
-- The StringList is a mixed pool of recorded strings, not only display labels: map/IGC paths (`Mission 028`, `/Game/Maps/...`), weapon blueprints, actor names (`WingmanObj_00_Coster_0`, `WingmanUnit_00_Kate_0`, `WingmanObj_00_Tasha_0`, `AObj01_Air_0_av8b_1`, `EObj01_W1_Bomber_6_tu95_0`), voice/event IDs (`Wingman_Coster_Hit_Enemy`, `LIVE_Harrier_A/E/I`, `Harrier_I_Enemy_Lockon_Me`) and faction/squad tags (`Ally_Brand`, `Ally_Shark`, `Ally_Shilage`). Display labels (TU-95, Noise, TASHA, LITTLE BEE, SHADOW 22/ARES) are plain English literals in this pool, not localization keys, so they are not looked up from a game string table at replay time.
-- `NamedHashToIDMap` is a uint32 name-hash to replay object ID map (2855 entries in Mission 29; values include 21, 24, 27, 30, 801, 804, 2341). It very likely links actor names to objects (for example Coster, Tasha and the AV-8B actors). The hash function is not yet identified: CRC32, FNV, UE StrCrc32/Strihash/MemCrc32 and an attempted CityHash32 on the StringList did not match. It needs the native FName/FString hash routine from the executable.
-- `Wingman_Coster_*` and `WingmanObj_00_Coster_0` independently confirm that a wingman named Coster exists in Mission 29. `Harrier_I`, `LIVE_Harrier_A/E/I` suggest Harrier voices A, E, I, which map onto Jackpot 1, 5, 9 (letter positions 1, 5, 9). This is circumstantial until the hash map assigns objects to actor names.
-- State bit 4 (value 16) appears only in mask 91 (enemy bit plus bit 4), seen on F-4E at about 134 s and the four F-15Cs spawning at 264 s, which later become mask 139 (allied) at 324 s. The viewer treats bit 4 as unidentified (yellow); this is a correlation.
-
-## Projectile tracks and kill attribution (2026-11-18)
-
-- `objects()` returns every active record: Mission 29 has 17,978, but only 883 are debrief icon objects (flags `& 0x21`). Another 17,073 objects have `flags == 2`, no label, no state channel (7) and translation channels 1/3 with quaternions. They are **projectiles**: about 15,000 live roughly 1.5 s at roughly 1,100 m/s (gun rounds) and about 2,000 live 20-30 s (missiles). They are not exported by default.
-- A projectile's first sample is within about 5 m of its shooter at launch time. Of 342 destroyed vehicles in Mission 29, 327 had a projectile within 200 m at the destruction time; 325 events were attributed by `attribute_kills.py` (missiles 319, guns 6). The result is stored as `events[].attacker` with `confidence` `inferred-high` (miss under 50 m) or `inferred-low`.
-- This is a geometric inference, not a native kill-credit field. No explicit owner reference was found on the projectile records; channel 6 (present on about 2,000 projectiles) is still unresolved and is the best lead for a true owner/target link. Overlapping missiles, friendly fire and kills by wreckage/collision can be misattributed.
-- Re-run after any re-export: `python attribute_kills.py PATH\Replay3.sav Replay3.json`, then rebuild the viewer. Re-exporting also loses display names (see `label-evidence.json`).
-- Projectile objects linger at the impact point for several seconds after arriving, so a projectile being present at the moment of death is not proof of the killing blow. attacker.impactTime / secondsImpactToDeath record when the projectile first reached the victim; a gap above 2 s downgrades the event to inferred-low. In Mission 26 the CRUISER (object 18155) was hit by an AEGIS 17849 missile at 81.6 s (health event 131 to 127 at the same instant) but only destroyed at 87.9 s, 6.3 s later; it is the only such outlier among 67 missile/gun attributions there.
-
-- The player's own gun rounds are not recorded as projectile objects: Mission 28 has about 15,000 gun-round objects, launched by AI aircraft (F-15C, F-16C, F-4E, NOISE, JACKPOT 9 and others) but essentially none by REX, and Mission 2 has only 80 rounds, all from an enemy MIG-21BIS. For a gun-only player the projectile method therefore finds nothing. attribute_kills.py adds a fallback (confidence inferred-aim): an unattributed kill with the player within 1.5 km and within 10 degrees of the player's heading is credited to the player's guns. All 10 Mission 2 kills (two recordings) fit within 1.5 km and 5 degrees, matching the user's guns-only play; in Mission 28 it picks up 2 kills at 4-5 degrees.
-
-- Mission naming used by the user: user mission number = recorded MissionID minus 1 (MissionID 2 = M1 = Replay12/14, MissionID 3 = M2 = Replay13/15, MissionID 27 = M26 = Replay2, MissionID 29 = M28 = Replay3). StringList[0] and MapPath use a third numbering (e.g. Mission 002 for M1), so always go by MissionID.
-
-## Sections (scene cuts)
-
-Derived, not a native field. `detectSections` in `playback.mjs` finds times where the player's position jumps more than 2 km between two samples less than 1 s apart (scene transitions: the player and wingmen teleport, scene-specific units spawn and the rest end). Mission ID 30 (user M29) has cuts at 458.9 s and 465.3 s. `doc.sections` (array of start times in seconds) overrides detection if present. The viewer draws ticks on the timeline, has previous/next-section buttons, breaks trails at cuts and resets the dynamic camera.
-
-## Player trigger (record type 68)
-
-The player object carries type 68 records with a 4-byte payload: a first byte of 1 is a press and a first byte of 0 is a release (the other three bytes are a marker that differs per recording; a bare `00000000` also appears at release). In Missions 1, 2 and 4 the press and release counts match and the bursts line up with the player's gun kills, so `attribute_kills.py` reads them as the trigger and stores `playerFire.intervals` in the JSON. Missions 23 and 28 do not follow the pattern (one repeated value), so no trigger data is used there. This is an observation, not a documented field. Type 149 on the player is the flight-control stream (axes 25-31); it has no trigger channel.
-
-## Projectile channel 6 (2026-11-19): not an owner/target link
-
-Probed on Mission ID 29 (Replay3, 309 attributed missile kills) and Mission ID 30 (Replay11). Channel 6 exists only on projectiles that live long enough to be missiles (about 1,990 of 17,073 in Replay3), as 2 to 4 records of type 252, each 24 bytes: header, next (+4), prev (+8), float32 time (+12) and one uint32 at +16 (+20 is always 0).
-
-- The uint32 splits as kind (low byte: 0, 1 or 2), category (second byte, about 30 distinct values) and a 16-bit upper value. Whole-word and shifted comparisons against `NamedHashToIDMap` keys and object header +8 found no matches; the map's values are 0..N-1 indexes, not object IDs.
-- Chains: (kind 2,1,1) = 784 projectiles, 4 attributed to a kill; (kind 0,1,1) = 266, 223 attributed (84%); (1,1) = 840, 75 attributed. The last record is 20 s after the first, the missile lifetime. First-record kind 0 therefore marks a missile that hit a tracked vehicle, kind 2 one that did not (possibly guidance or lock state). This is a correlation.
-- No tag identifies the victim (0 of 33 repeated kind-0 values map to one victim; no repeated tag maps to a single victim) and only about half of repeated final tags map to one shooter, so the value is not a shooter or victim hash. The 16-bit upper value repeats across unrelated shooters and victims. Meaning unresolved.
-
-## Missiles and bombs fired (`fire` in the JSON)
-
-Projectile objects carry no weapon type (every one has identical header fields) and no owner. `add_missiles.py` therefore infers, per unit: the shooter is the unit nearest the projectile's first sample (within 60 m); a projectile that accelerates is a missile. Gun rounds (constant speed) are deliberately **not counted**: there are thousands, the counts are unreliable, and the player's own gun rounds are recorded in some missions (Mission 4) but not in others (Missions 1 and 2). A **bomb** is a projectile that releases children: projectiles that start away from every unit but within 60 m of another projectile in flight (or one that ended up to 0.3 s earlier) are its submunitions, and a parent with two or more of them counts as one bomb (SOD in Mission 4 releases 3 to 5 each). Submunitions are not counted as separate missiles. Bombs cannot be told from missiles by their flight path (the SOD parent is powered), and a plain bomb with no children would be counted as a missile. `fire[unitId] = {m: [missile launch times], b: [[bomb time, children], ...]}`. The player's missiles and bombs are recorded (Mission 23).
-
-## Moon 11 railgun, UAV APS shield and laser (observations, 2026-11; INCONCLUSIVE)
-
-Observed in M29 and M26 only. These are patterns in the data, not decoded fields, and the sample sizes are small. Nothing in the export or the viewer uses them.
-
-- **Railgun (Moon 11).** Her projectiles include slugs at 7,300-11,900 m/s that fly 2.0-2.75 s and are sampled only 2-4 times, always in salvos of three about 0.3 s apart. Two speed families recur: about 11.3-11.9 km/s and about 7.3-8.1 km/s (M29: 2:31.0, 3:52.2, 5:35.1, 5:52.6; M26: 12:19.1, 12:22.1, 12:39.7, plus two at 9:54). In M26 she is the aircraft labelled `Unknown` (the game has not identified her yet); the same triples and speeds make the match likely, not certain. Her other projectiles are NPC missiles that cap at 833 m/s but can fly up to 13.5 s.
-- **UAVs** (`ESCORT UAV` in M29, `UNKNOWN UAV` in M26) have no projectiles and no fire records, only the usual health/destroy records. Their state mask toggles between 67 and 75, i.e. bit 3 (value 8), which is otherwise unexplained.
-- **Possible APS shield.** Missiles that end 25-60 m from a UAV, a consistent radius of about 50 m: M29 41 cases (38 with UAV bit 3 clear), M26 12 cases (8 clear). The first M29 case is at 0:26.1, three wingman missiles within 0.2 s.
-- **Possible laser takedown.** Missiles that end mid-air before 7 s, at least 150 m from any unit and within 2 km of a UAV: M29 11 cases (8 with bit 3 set, e.g. four missiles ending together at 2:06.2-2:06.4), M26 7 cases (7 with bit 3 set).
-- **Possible meaning of bit 3:** clear = shield up, set = laser active. Supported by both missions but not proven; the M26 shield cases are only 8 of 12.
-- **Type 120** records (32 bytes, 20-30 per second) exist only on Moon's child unit (M29 id 20681, 0:00-0:22) and on the X-40 nose unit's `LASER DESIGNATOR` child (M29 id 22105, from about 7:39). The payload contains a constant triple (-10.26, -9.63, 5.65) and varying fields that are not decoded; the link to lasers is a guess.
-- **Not found:** any record that names a missile's fate (shot down by APS or laser); the fate is inferred only from where and when the missile ends.
-### Projectile channel 6, follow-up tests (2026-11; negative results)
-
-Checked against projectiles with a known shooter, victim and (for the player) weapon, in M26, M28, M29 and M30. Channel 6 holds records `(kind byte, category byte, 16-bit value)` with kind 0, 1 or 2.
-
-- **Presence:** missiles and bombs have channel 6; gun rounds (990 wingman rounds in M29) and railgun slugs (12) have none. This separates guided from unguided projectiles and nothing finer.
-- **Kind 2 (first record on most missiles):** the same `(category, value)` for every shooter in a mission, whatever the weapon: M29 `(2,144)` for the player's MSL and HCAA, Moon's missiles and the wingmen's; M28 `(2,33)`; M26 `(2,39)`; M30 `(2,135)` for MSL and XSDB alike. It is not a shooter ID or a weapon ID.
-- **Kind 1 (repeated about 20 s apart):** not a victim ID or victim type. M30 has 27 distinct values over 97 kills, M28 153 over 307, M26 38 over 78; one value maps to several victim labels (for example `(192,14440)` is SLCM, MSL DISPENSER, MARKER UAV and unlabelled targets) and every label has many values.
-- **Kind 0:** almost unique per victim (M30 64 distinct values for 64 victims); possibly an instance hash, not decoded.
-- **Other per-projectile records:** type 37 (4 bytes at spawn, often 0.0 or a time a few seconds before launch), type 38 (impact position as 3 doubles in cm plus vectors and a counter) and type 39 (4 bytes) do not hold the shooter, victim or weapon either.
-
-Conclusion so far: nothing on a projectile names its model. The weapon of a player launch comes from the weapon-cycle presses (types 71/69); for NPC projectiles only the flight (speed, acceleration, lifetime) and the shooter type tell them apart.
+- Absolute versus relative transform selection, parent socket transforms and icon offsets.
+- Checkpoint and teleport variants, and native interpolation.
+- The full state mask, scripted visibility and dynamic label changes.
+- The name hash in `NamedHashToIDMap`.
+- Channel 6, and record types 28, 37, 39 and 120.
+- Map geometry alignment, native icon scaling, trail fade and camera behavior.
