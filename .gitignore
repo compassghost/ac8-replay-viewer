@@ -19,6 +19,8 @@
 !round_export.py
 !validate_replays.py
 !test_ac8_replay.py
+!terrain_convert.py
+!test_terrain_convert.py
 !enums.json
 !package.ps1
 !replays.json

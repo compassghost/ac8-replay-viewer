@@ -100,6 +100,57 @@ The viewer can draw terrain under a replay. This project includes no terrain. On
 - This project's license does not cover terrain files, which keep their own terms. Terrain derived from the game's files belongs
   to the game's rights holders; do not redistribute it.
 
+### Creating your own terrain file
+
+#### From height maps you have exported
+
+`terrain_convert.py` turns debriefing height maps **that you have already exported** from your own copy of the game into a
+terrain file. It reads only those files: it opens no game archive, decrypts nothing, and comes with no key or game data. Getting
+the height maps out of the game is up to you and is not covered here. The game's license agreement and your local law may
+restrict doing so, and using a tool like this one; check first.
+
+1. Put the exported maps in a folder (subfolders are searched). They are the textures in the game's
+   `BriefingDebriefing/Common/TerrainHeighMap` folder. Either form works:
+   - the texture package, uncompressed: `T_MapNN_HeightMapMesh_I26.uasset` or `T_MapNN_HeightMesh_I26.uasset`
+   - just its 1024 x 1024 little-endian 16-bit floats, row by row: `MapNN.raw` or `MapNN.r16f`
+2. From the viewer's folder, run:
+
+   ```powershell
+   python terrain_convert.py "C:\path\to\your\exported\files"
+   ```
+
+   It writes `local/terrain.json` (change with `--out`; add `--force` to replace an existing file) and lists the missions it
+   built and those it skipped for lack of a map.
+3. In the viewer, choose **Open terrain file** and pick that file.
+
+Placements were fitted by hand against recordings. Several are assumed or uncertain, and the file records which for each
+mission. The converter has been checked only against the files this project's author had, not against any particular export
+tool. Keep what it makes to yourself: do not publish it or use it as the stock terrain file. Test the converter on made-up data
+with `python test_terrain_convert.py`.
+
+#### From other sources
+
+You can also write the file from data you are allowed to use. It is JSON with one entry per Mission ID (mission number + 1),
+in replay metres. An entry holds `rings`, a list of closed outlines made of `[x, y]` points, or `mesh`, a height grid:
+
+```json
+{"missions": {
+  "7": {"rings": [[[0, 0], [1000, 0], [1000, 800]]]},
+  "29": {"mesh": {"cols": 2, "rows": 2, "x0": 0, "y0": 0, "step": 500, "low": 0, "high": 100, "heights": "AABkAAAAZAA="}}
+}}
+```
+
+| `mesh` field | Meaning |
+|---|---|
+| `cols`, `rows` | Grid points across (x) and down (y), 2 to 2048 each; `size` does for both if the grid is square. |
+| `x0`, `y0`, `step` | Position of the first point, and the spacing between points, in metres. |
+| `heights` | Whole metres as little-endian 16-bit integers, row by row, encoded as base64. |
+| `low`, `high` | Lowest and highest height, for coloring. |
+| `sea` | Optional. `true` leaves ground at 0 m or lower as open sea. |
+| `interval`, `floor` | Optional. Contour spacing in metres (default 250), and a 0 to 1 lift for low ground's color. |
+
+Credit the sources of open data as their licenses require.
+
 ### Changing the stock file
 
 In `viewer.template.html`, set `const STOCK_TERRAIN = '...';`, then rebuild:
@@ -191,6 +242,7 @@ The replay does not track kills. It stores positions, health, a destroyed flag, 
 | `RUNBOOK.md` | Deploying, adding replays, rendering video, troubleshooting. |
 | `FORMAT.md` | Save and JSON format notes. |
 | `ac8_replay.py` and the other `.py` files | Convert saves to JSON, attribute kills, add projectiles, round, rebuild the viewer. |
+| `terrain_convert.py`, `test_terrain_convert.py` | [Make a terrain file](#creating-your-own-terrain-file) from height maps you exported, and its tests. |
 | `viewer.template.html`, `playback.mjs` | Viewer source; `python build_viewer.py --out index.html` combines them into `index.html`. |
 | `web_convert.py`, `fetch_pyodide.py` | The in-browser converter's entry point, and the pinned, checksum-verified Pyodide download. |
 | `.github/workflows/pages.yml` | Publishes the online demo to GitHub Pages. |
