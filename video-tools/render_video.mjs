@@ -46,6 +46,9 @@ const yaw = rad('yaw'), elevation = rad('elevation');
 // --zoom z: viewer zoom factor (1 = default framing, >1 closer); overrides --crop. Ignored with --frame.
 const zoom = opt('zoom', null) == null ? null : Number(opt('zoom'));
 if (zoom != null && !(zoom >= 0.2 && zoom <= 12)) { console.error('--zoom must be between 0.2 and 12'); process.exit(2); }
+// --pan x,y: metres the view centre is moved from where the camera mode puts it (the viewer adds it after panning).
+const pan = opt('pan', null)?.split(',').map(Number) ?? null;
+if (pan && (pan.length !== 2 || pan.some(v => !Number.isFinite(v)))) { console.error('--pan needs x,y in metres'); process.exit(2); }
 const frameSize = frame ? (() => { const fw = frame.x1 - frame.x0, fh = frame.y1 - frame.y0, k = 800 / Math.max(fw, fh); return `${Math.max(200, 2 * Math.round(fw * k / 2))}x${Math.max(200, 2 * Math.round(fh * k / 2))}`; })() : '800x450'; // default output is 16:9; a drawn frame keeps its own aspect
 const [W, H] = opt('size', frameSize).split('x').map(Number);
 if (!(W >= 200 && W <= 800 && H >= 200 && H <= 800)) { console.error('--size must be between 200x200 and 800x800'); process.exit(2); }
@@ -76,7 +79,7 @@ try {
   await page.setViewport({ width: W + 280, height: H + 181, deviceScaleFactor: 1 });
   await page.goto(pathToFileURL(pagePath).href, { waitUntil: 'load', timeout: 300000 });
   await page.waitForFunction('window.replayApi', { timeout: 300000 });
-  const size = await page.evaluate(`replayApi.setup(${JSON.stringify({ view, speed, crop, follow: camera, unit: unitId, lockTarget, plates, missiles: args.includes('--missiles'), components: args.includes('--components'), componentKills: args.includes('--component-kills'), smartScale: !args.includes('--no-smart-scale'), orbit, frame, yaw, elevation, zoom })})`);
+  const size = await page.evaluate(`replayApi.setup(${JSON.stringify({ view, speed, crop, follow: camera, unit: unitId, lockTarget, plates, missiles: args.includes('--missiles'), components: args.includes('--components'), componentKills: args.includes('--component-kills'), smartScale: !args.includes('--no-smart-scale'), orbit, frame, yaw, elevation, zoom, pan })})`);
   if (size.w !== W || size.h !== H) console.warn(`Canvas is ${size.w}x${size.h}, expected ${W}x${H}; output uses the canvas size.`);
   const duration = await page.evaluate('replayApi.duration()');
   const from = Number(opt('from', 0)), to = Math.min(Number(opt('to', duration)), duration);

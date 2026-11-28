@@ -39,12 +39,24 @@ Mission numbers follow the game's mission numbering: **Mission number = Mission 
 ## Using the viewer
 
 - **Playback:** Play, -5 s / +5 s, the timeline, and a speed slider. Click a marker to select it.
-- **View:** *3D view* (orthographic, drag to orbit, scroll to zoom), *Top down*, *Reset view*.
+- **View:** *3D view* (orthographic, drag to orbit), *Top down* and *Reset view*. Scroll to zoom; in *Whole mission* view the
+  zoom goes toward the mouse pointer.
+- **Move the view:** hold **W A S D** to pan across the screen, and press **C** to centre on the point under the mouse without
+  zooming. Both work in every camera mode (a follow mode keeps following, shifted). *Reset view* recentres. The side panel
+  lists these two controls.
 - **Camera dropdown:** Whole mission, Follow player, Dynamic (combat) (fits the combat-relevant area), the locked pair (named
   after both units, such as *REX + PROFESSOR*; available once one unit is locked and a different one is selected, and it frames
   exactly those two), Follow selected.
-- **Top left:** *Unit Info* (details for the selected unit, with Lock), *Unit Tracker* (search units, see their kills, who
-  destroyed them; the kill list is a timeline by default, or cumulative counts by type or label; clicking a kill jumps to 1 s before it and centres on the target), *Display Settings* (show projectiles, on by default and including the player's firing line; show components such as a ship's guns and missile cells, track component kills such as AA guns and turrets, *Smart unit scaling* (stretches a vehicle's marker, per axis, to reach its furthest components, on by default), and which units get name labels; *Experimental: Kill source* shows the inferred weapon type (gun, missile, bomb) next to kills, off by default because the save records no weapon type).
+- **Buttons over the view:** *Unit Info* (details for the selected unit, with Lock), *Unit Tracker* (search units, see their
+  kills and who destroyed them; the kill list is a timeline by default, or cumulative counts by type or label; clicking a kill
+  jumps to 1 s before it and centres on the target) and *Legend* (a pop-up colour key).
+- **Side panel (Display Settings):** show projectiles (on by default, including the player's firing line), components such as a
+  ship's guns and missile cells, unlabeled child objects and destroyed unit markers; track component kills such as AA guns and
+  turrets; *Smart unit scaling* (stretches a vehicle's marker, per axis, to reach its furthest components, and draws very large
+  aircraft by their wingspan; on by default); and
+  which units get name labels. *Experimental: Kill source* shows the inferred weapon type (gun, missile, bomb) next to kills,
+  off by default because the save records no weapon type. The **»** button closes the panel and a *Display Settings* button,
+  rightmost over the view, brings it back. On a narrow screen the panel starts closed and opens over the view.
 - **Export** (bottom right) offers two choices:
   - *Export as Video:* draw a framing rectangle and set start/end markers, then either **Render video in browser** (an MP4 made in
     the page; needs a browser that can encode H.264) or copy a command for the Node renderer (optionally with a 3D orbit: one turn
@@ -60,12 +72,52 @@ Mission numbers follow the game's mission numbering: **Mission number = Mission 
 
 Colours (matching the in-game replay): green = player and wingmen, light blue = other allies, orange-red = enemies, yellow = unidentified, grey = scenery that is not a real target.
 Aircraft are wireframe dorito shapes oriented by the recorded attitude; ground vehicles are cubes; ships with a recorded heading
-are pentagonal prisms. Red lines run from an attacker to its target for 10 s after a kill.
+are pentagonal prisms. Components are small dots. Very large aircraft (components reaching 100 m or more to each side, such
+as the Celaeno and Podarge) are an open arrowhead pointing the way they fly, spanning their wings, with a diamond at their
+position, while *Smart unit scaling* is on. Red lines run from an attacker to its target for 10 s after a kill. In 3D view, aircraft have a line and dot
+below them showing altitude; their components, ground units and ships do not. Unlabeled fixed structures that the save files
+under its aircraft carrier icon type are named *Structure*.
+
+## Terrain
+
+The viewer can draw terrain under a replay. This project includes no terrain. Once some is loaded, *Display Settings* has
+*Show terrain* and *Show contour lines*, greyed out for missions it does not cover.
+
+- **Stock terrain file:** the page asks for one when it opens, at the address in `STOCK_TERRAIN`. That address is currently a
+  placeholder, `terrain.json` beside the viewer, and no such file is provided, so the page opens without terrain.
+- **Open terrain file:** this button in *Display Settings* reads a terrain JSON file from your computer, on the online viewer
+  too. The file is read in your browser and not uploaded. It is kept until you reload the page. Opening a file turns
+  *Show terrain* on if both options were off, and for the missions it lists it is used in place of the stock file.
+- A mission is drawn as flat land with its coastline, or as a shaded 3D surface (needs WebGL) with contour lines, where nearer
+  ridges hide what is behind them. Units and trails are drawn on top.
+- Over a 3D surface that is being shown, aircraft altitude lines end at the ground instead of sea level, so their length is the
+  height above ground.
+- It is not part of Wallpaper Engine exports or of videos from the Node renderer.
+- A terrain file lists, per Mission ID, flat outlines or a height grid (2 to 2048 points a side) in replay metres; the comment
+  above `STOCK_TERRAIN` in `viewer.template.html` describes the fields. A file that fails the viewer's checks is not used.
+- This project's license does not cover terrain files, which keep their own terms. Terrain derived from the game's files belongs
+  to the game's rights holders; do not redistribute it.
+
+### Changing the stock file
+
+In `viewer.template.html`, set `const STOCK_TERRAIN = '...';`, then rebuild:
+
+```powershell
+python build_viewer.py --out index.html
+```
+
+A file on the viewer's own site needs nothing else. For a file on another origin:
+
+- Add that origin to `connect-src` in the `Content-Security-Policy` tag on the first line, such as
+  `connect-src 'self' https://example.com`.
+- The host must allow cross-origin requests (CORS). Use the file's final address, after any redirect.
+- Update [Privacy and safety](#privacy-and-safety): that host will see your visitors' requests.
 
 ## Privacy and safety
 
-- **Everything runs on your computer.** The viewer is static files. It reads `replays.json` and the replay you pick from the same
-  folder or site. **Open replay JSON** and **Open replay save (.sav)** read your file inside the browser without uploading it.
+- **Everything runs on your computer.** The viewer is static files. It reads `replays.json`, the replay you pick and the
+  [stock terrain file](#terrain) from the same folder or site. **Open replay JSON**, **Open replay save (.sav)** and
+  **Open terrain file** read your file inside the browser without uploading it.
 - **Enforced, not just promised.** The page carries a content security policy (`connect-src 'self'`), so the browser blocks any
   request to another site, including from the converter's background worker. You can check it in the page source.
 - **Readable tooling.** The converters use only the Python standard library and never modify your `.sav` files. The optional video
@@ -121,7 +173,8 @@ The replay does not track kills. It stores positions, health, a destroyed flag, 
 
 - Kill credit is **inferred** from projectile geometry. The save has no kill-credit field. Many kills have no identifiable
   shooter, and some attributions are marked uncertain (dashed kill lines).
-- Positions are in metres. There is no terrain or map boundary in the saves; the background is a reference grid.
+- Positions are in metres. The saves hold no terrain or map boundary; the background is a reference grid, with optional
+  [terrain](#terrain) for some missions.
 - Callsigns are the game's recorded labels. Where a save has none, names can be added by hand (see `RUNBOOK.md`).
 - This is a diagnostic reconstruction, not a pixel-identical copy of the game's replay.
 
@@ -141,5 +194,12 @@ The replay does not track kills. It stores positions, health, a destroyed flag, 
 | `.github/workflows/pages.yml` | Publishes the online demo to GitHub Pages. |
 | `video-tools/` | Offline (headless) video renderer. |
 
-No game files, executables, archives or encryption keys are included. The sample JSON files contain only extracted replay telemetry.
+No game files, executables, archives or encryption keys are included. The sample JSON files contain only extracted replay
+telemetry.
+
+## License and rights
+
+The [MIT License](LICENSE) covers this project's own code and documentation. It grants no rights to ACE COMBAT 8 or to anything
+taken from it: the game's name, its data (including any terrain derived from it) and its other content belong to Bandai Namco
+Entertainment and the respective rights holders. This is an unofficial fan project, not affiliated with or endorsed by them.
 

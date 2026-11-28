@@ -35,7 +35,7 @@ if(JSON.parse(sample).mission.MissionID===29){
 }
 assert.ok(elem('mission').textContent.includes('Mission ID '+JSON.parse(sample).mission.MissionID));assert.match(elem('clock').textContent,/00:00/);
 vm.runInContext("$('play').onclick();frame(1000);frame(1100);",context);assert.equal(elem('play').textContent,'\u23F8');assert.match(elem('clock').textContent,/00:00\.2/);
-vm.runInContext("$('play').onclick();$('timeline').oninput({target:{value:'200'}});",context);assert.match(elem('clock').textContent,/03:20/);assert.ok(elem('events').children.length>0);
+vm.runInContext("$('play').onclick();$('timeline').oninput({target:{value:'200'}});",context);assert.match(elem('clock').textContent,/03:20/);
 vm.runInContext("$('reset').onclick();",context);assert.equal(elem('play').textContent,'\u25B6');assert.match(elem('clock').textContent,/00:00\.0/);
 context.nextDoc=JSON.parse(fs.readFileSync(path.join(__dirname,'Replay15.json')));vm.runInContext('load(nextDoc)',context);assert.match(elem('mission').textContent,/Mission ID 3/);
 vm.runInContext(`
@@ -116,9 +116,6 @@ vm.runInContext("load(m29)",context);
  assert.ok(fills.includes('#ffd27a'),'Missile head drawn when the Projectiles button is on');
  setProj(false);fills.length=0;vm.runInContext("draw();",context);assert.ok(!fills.includes('#ffd27a'),'Projectiles button turns them off again');
  ctx.fillRect=origFill;}
-{vm.runInContext("load(m29);time=100;draw();",context);const li=elem('events').children[0];assert.ok(li&&li.onclick,'Kill feed entries are clickable');
- const t=vm.runInContext("replay.events.filter(e=>e.type==='destroyed'&&e.t<=time&&unitMap.has(e.unitId)).at(-1).t",context);li.onclick();
- assert.ok(Math.abs(vm.runInContext("time",context)-(t-1))<1e-9,'Clicking a feed kill loads 1 s prior');}
 {vm.runInContext("load(m29);time=0;follow=undefined;draw();",context);const cv=elem('canvas'),mk=(x,y)=>({button:0,clientX:x,clientY:y,pointerId:1});
  elem('speedSlider').value='0';elem('speedSlider').oninput();if(elem('speed').value!=='1'||elem('speedLabel').textContent!=='1×')throw Error('Speed slider stop 0 must be 1x');elem('speedSlider').value='20';elem('speedSlider').oninput();if(elem('speed').value!=='40')throw Error('Speed slider max must be 40x');elem('speedSlider').value='3';elem('speedSlider').oninput();if(elem('speed').value!=='6')throw Error('Speed slider stop 3 must be 6x');elem('speedSlider').value='10';elem('speedSlider').oninput();elem('capPanelOpen').onclick();elem('capDraw').onclick();
  cv.onpointerdown(mk(200,150));cv.onpointermove(mk(420,260));cv.onpointerup();
@@ -173,11 +170,13 @@ vm.runInContext("load(m29)",context);
 { // Top-left panel buttons, renamed; Projectiles is a pressed-state button
  const tpl=fs.readFileSync(path.join(__dirname,'viewer.template.html'),'utf8');
  const top=tpl.match(/<div class="top-tools">([\s\S]*?)<\/div>/)[1];
- for(const [id,label] of [['selPanelOpen','Unit Info'],['unitPanelOpen','Unit Tracker'],['namePanelOpen','Display Settings']])assert.ok(top.includes('id="'+id+'"')&&top.includes('>'+label+'<'),label+' button is in the top-left group');
+ for(const [id,label] of [['selPanelOpen','Unit Info'],['unitPanelOpen','Unit Tracker'],['legendPanelOpen','Legend']])assert.ok(top.includes('id="'+id+'"')&&top.includes('>'+label+'<'),label+' button is in the top-left group');
  const tools=tpl.match(/<div class="view-tools">([\s\S]*?)<\/div><\/div><aside>/)[1];
- assert.ok(!/selPanelOpen|unitPanelOpen|namePanelOpen/.test(tools),'Panel buttons are no longer in the camera toolbar');
+ assert.ok(!/selPanelOpen|unitPanelOpen|legendPanelOpen/.test(tools),'Panel buttons are no longer in the camera toolbar');
  assert.ok(!/showMissiles|Projectiles/.test(tools),'Projectiles is no longer in the camera toolbar');
- const dp=tpl.match(/id="namePanel"[\s\S]*?<div class="unit-panel sel-panel"/)[0];
+ const dp=tpl.match(/<aside>[\s\S]*?<\/aside>/)[0],lg=tpl.match(/id="legendPanel"[\s\S]*?<div class="unit-panel sel-panel"/)[0];
+ assert.match(dp,/>Display Settings<\/span>[\s\S]*id="dp-terrain"|>Display Settings<\/span>[\s\S]*id="np-enemyUnits"/,'Display Settings is the side panel');assert.match(dp,/WASD - Pan<br>C - Center/,'The side panel lists the controls');
+ assert.doesNotMatch(dp,/title=/,'No tooltips in the side panel');assert.doesNotMatch(dp,/class="legend"/);assert.doesNotMatch(template,/id="events"|Recent destruction events/,'No destruction list');assert.match(top.trim(),/<button id="sideTab"[^>]*>Display Settings<\/button>$/,'The collapsed-panel button is the rightmost');assert.match(lg,/class="legend"[\s\S]*Player[\s\S]*Target outline/,'The legend is a pop-up');
  assert.match(dp,/id="dp-projectiles" checked>Show projectiles/,'Projectiles is a checkbox in Display Settings, checked by default');
  setProj(true);assert.equal(elem('dp-projectiles').checked,true);setProj(false);assert.equal(elem('dp-projectiles').checked,false);}
 { // Clicking a kill in the Unit Tracker jumps 1 s before it AND centers the camera on the target
@@ -426,7 +425,7 @@ vm.runInContext("load(m29)",context);
   vm.runInContext("setExportKind('video')",context);assert.equal(elem('expVideo').hidden,false);assert.equal(elem('expWallpaper').hidden,true);
   vm.runInContext("$('capPanelClose').onclick()",context);assert.equal(elem('capPanel').hidden,true);
 }
-{ // optional local land layer: drawn only for a listed mission, and asked for only at a local address
+{ // optional terrain: drawn only for a listed mission
   let fills=0;const orig=ctx.fill;ctx.fill=rule=>{if(rule==='evenodd')fills++;};
   vm.runInContext('localTerrain={missions:{[replay.mission.MissionID]:{rings:[[[0,0],[500,0],[500,500]]]}}};draw()',context);assert.equal(fills,0,'Terrain is off by default');assert.equal(elem('terrainRows').hidden,false,'Controls show once a layer is loaded');
   elem('dp-contours').onchange({target:{checked:true}});assert.equal(fills,0,'Contour lines alone fill nothing');
@@ -439,22 +438,83 @@ vm.runInContext("load(m29)",context);
   vm.runInContext('localTerrain='+hill+';draw()',context);assert.equal(copies,0,'No WebGL, no surface');
   vm.runInContext("terrainGL={cv:{},gl:new Proxy({},{get:()=>()=>0}),program:0,meshes:new Map()};draw()",context);assert.equal(copies,1,'The surface is drawn');
   assert.deepEqual(Array.from(vm.runInContext('terrainVertices(localTerrain.missions[replay.mission.MissionID].mesh).v.filter((v,i)=>i%6===2)',context)),[0,100,0,100],'Heights decode');
+  assert.equal(vm.runInContext('drawLocalTerrain(()=>[0,0],10,10)===localTerrain.missions[replay.mission.MissionID].mesh',context),true,'The drawn surface is handed to the altitude lines');
+  const slope="{size:2,x0:0,y0:0,step:10,heights:'AABkAAAAyAA='}";/* corners 0, 100, 0, 200 */
+  assert.deepEqual([[0,0],[10,0],[10,10],[2,3],[8,6],[-1,0],[11,0]].map(([x,y])=>Math.round(vm.runInContext(`groundAt(${slope},${x},${y})`,context))),[0,100,200,20,120,0,0],'Ground height follows the drawn triangles, 0 off the grid');
+  assert.deepEqual(['false','true'].map(sea=>vm.runInContext(`groundAt({size:2,x0:0,y0:0,step:10,sea:${sea},heights:'nP8AAAAAAAA='},0,0)`,context)),[-100,0],'Open sea is at 0');
   assert.equal(vm.runInContext("terrainVertices({size:2,x0:0,y0:0,step:1,low:0,high:1,sea:true,heights:'AAAAAAAAAAA='}).index.length",context),0,'Open sea has no surface');
   assert.equal(vm.runInContext("terrainVertices({size:2,x0:0,y0:0,step:1,low:0,high:100,sea:true,heights:'AABkAAAAZAA='}).index.length",context),6,'A coast does');
+  assert.equal(vm.runInContext("terrainVertices({cols:3,rows:2,x0:0,y0:0,step:1,low:0,high:100,heights:'AQACAAMABAAFAAYA'}).index.length",context),12,'A 3 by 2 grid is four triangles');
+  assert.deepEqual(Array.from(vm.runInContext("terrainVertices({cols:3,rows:2,x0:10,y0:20,step:5,low:0,high:100,heights:'AQACAAMABAAFAAYA'}).v.slice(24,27)",context)),[15,25,5],'Rows follow columns');
   ctx.drawImage=was;delete context.atob;vm.runInContext('localTerrain=null;terrainGL=null;showTerrain=showContours=false',context);
   assert.equal(vm.runInContext('JSON.stringify([terrainTint(0),terrainTint(1)])',context),'[[5,16,40],[78,138,205]]');
-  const asked=[];context.fetch=url=>{asked.push(url);return Promise.resolve({ok:false});};
-  context.location={hostname:'example.github.io'};vm.runInContext('loadLocalTerrain()',context);assert.deepEqual(asked,[],'A published page does not ask for the local layer');
-  context.location={hostname:'localhost'};vm.runInContext('loadLocalTerrain()',context);assert.deepEqual(asked,['local/terrain.json']);delete context.fetch;delete context.location;
+  // the stock file's address and the page's security policy are set separately, so check they agree
+  const own='https://viewer.invalid',origin=new URL(vm.runInContext('STOCK_TERRAIN',context),own+'/').origin,allowed=template.match(/connect-src ([^;"]*)/)[1].split(' ');
+  assert.ok(allowed.includes(origin===own?"'self'":origin),'connect-src allows the stock terrain: '+origin);
 }
-{ // altitude lines: aircraft and their parts, not surface units
+{ // terrain files, stock and opened: checked before use; the opened one wins, and opening it requests nothing
+  const run=code=>vm.runInContext(code,context),refused=text=>{context.bad=JSON.parse(text);assert.throws(()=>run('checkTerrain(bad)'),undefined,text);},grid={size:2,x0:0,y0:0,step:500,low:0,high:100,heights:'AABkAAAAZAA='};
+  for(const text of ['null','[]','{}','{"missions":{}}','{"missions":{"7":{}}}','{"missions":{"7":{"rings":[[[0,"a"]]]}}}','{"missions":{"7":{"rings":5}}}'])refused(text);
+  for(const change of [{size:3},{size:4096},{step:0},{low:null},{heights:'AAAA'},{heights:'!!!!!!!!!!!='},{interval:'x'}])refused(JSON.stringify({missions:{7:{mesh:{...grid,...change}}}}));
+  context.good={missions:{7:{mesh:grid},29:{rings:[[[0,0],[1,0],[1,1]]]}}};assert.equal(run('checkTerrain(good)===good'),true);
+  const open=(name,text)=>{context.picked={name,text:async()=>text};return run('openTerrain(picked)');};
+  var openedTerrainChecks=(async()=>{
+    const stock=run('STOCK_TERRAIN'),asked=[],load=reply=>{context.fetch=async url=>{asked.push(url);return reply();};return run('loadTerrain()');};
+    run('localTerrain=null;showTerrain=showContours=false');
+    await load(()=>{throw new TypeError('blocked');});await load(()=>({ok:false}));await load(()=>({ok:true,json:async()=>({missions:{7:{}}})}));
+    assert.equal(run('localTerrain'),null,'A blocked, missing or malformed stock file shows nothing');
+    await load(()=>({ok:true,json:async()=>({missions:{27:{rings:[]},29:{rings:[]}}})}));
+    assert.deepEqual(asked,[stock,stock,stock,stock],'Only the stock file is requested');assert.deepEqual(Object.keys(run('localTerrain.missions')),['27','29'],'A good stock file is used');
+    asked.length=0;
+    await open('mine.json','﻿'+JSON.stringify(context.good));
+    assert.deepEqual(Object.keys(run('localTerrain.missions')),['7','27','29']);assert.equal(run('localTerrain.missions[29].rings.length'),1,'The opened file wins');
+    assert.equal(run('showTerrain'),true,'Opening a file shows it');assert.match(elem('terrainStatus').textContent,/mine\.json: terrain for 2 missions/);
+    await open('broken.json','not json');assert.match(elem('terrainStatus').textContent,/broken\.json was not opened: it is not a JSON file/);
+    await open('short.json','{"missions":{"7":{}}}');assert.match(elem('terrainStatus').textContent,/was not opened: the entry for Mission ID 7/);
+    assert.equal(run('localTerrain.missions[29].rings.length'),1,'A refused file changes nothing');assert.deepEqual(asked,[],'Nothing is requested');
+    delete context.fetch;run('terrainLayers.shipped=terrainLayers.opened=null;localTerrain=null;showTerrain=false');
+  })();
+}
+{ // very large aircraft are drawn by their wings: tip, tail, tip, taken from parts and parts mounted on parts
+  const wing=kind=>JSON.parse(vm.runInContext(`(()=>{const at=(id,x,y)=>({id,tracks:{position:[[0,x,y,0,0]]}}),u={id:9000081,iconType:'${kind}',tracks:{position:[[0,0,0,0,0]],quaternion:[[0,0,0,0,1,0]]}};
+    partsOf.set(u.id,[at(9000082,-150,0),at(9000083,0,-60),at(9000084,0,60)]);partsOf.set(9000083,[at(9000085,40,-200)]);partsOf.set(9000084,[at(9000086,40,200)]);wingCache.delete(u.id);const shape=wingShape(u);for(const id of [u.id,9000083,9000084])partsOf.delete(id);wingCache.delete(u.id);return JSON.stringify(shape);})()`,context));
+  assert.deepEqual(wing('Air'),[[-150,-200,0],[40,0,0],[-150,200,0]],'Points forward: span from the outermost nested parts, nose the foremost, ends as far back as the rearmost');
+  assert.equal(wing('Naval'),null,'Only aircraft');
+  assert.equal(vm.runInContext("(()=>{const u={id:9000087,iconType:'Air',tracks:{position:[[0,0,0,0,0]],quaternion:[[0,0,0,0,1,0]]}};partsOf.set(u.id,[{id:9000088,tracks:{position:[[0,0,-17,0,0]]}},{id:9000089,tracks:{position:[[0,0,17,0,0]]}}]);const shape=wingShape(u);partsOf.delete(u.id);wingCache.delete(u.id);return shape;})()",context),null,'An ordinary aircraft keeps its dorito');
+}
+{ // altitude lines: aircraft only, not their components or surface units
   const shows=unit=>vm.runInContext('showsAltitude('+unit+')',context);
   assert.equal(shows("{iconType:'Air',tracks:{}}"),true);assert.equal(shows("{iconType:'AirParent',recordedLabel:'V-22',tracks:{}}"),true);
   for(const kind of ['Ground','Naval','Building','BuildingParent'])assert.equal(shows("{iconType:'"+kind+"',recordedLabel:'X',tracks:{}}"),false,kind+' has no altitude line');
-  vm.runInContext("unitMap.set(9000071,{id:9000071,iconType:'Air',tracks:{}});unitMap.set(9000072,{id:9000072,iconType:'BuildingParent',tracks:{}})",context);
-  assert.equal(shows("{component:true,iconType:'None',tracks:{parent:[[0,9000071]]}}"),true,'A part of an aircraft keeps it');
-  assert.equal(shows("{component:true,iconType:'None',tracks:{parent:[[0,9000072]]}}"),false,'A part of a ship does not');
-  vm.runInContext('unitMap.delete(9000071);unitMap.delete(9000072)',context);
+  vm.runInContext("unitMap.set(9000071,{id:9000071,iconType:'Air',tracks:{}})",context);
+  assert.equal(shows("{component:true,iconType:'Air',recordedLabel:'AA GUN',tracks:{parent:[[0,9000071]]}}"),false,'A component of an aircraft has none');
+  assert.equal(shows("{id:9000073,iconType:'Air',tracks:{parent:[[0,9000071]]}}"),false,'Nor does an unlabeled part mounted on one');
+  vm.runInContext('unitMap.delete(9000071)',context);
+}
+{ // Whole mission view zooms toward the pointer: the ground point under it stays where it was
+  const run=code=>vm.runInContext(code,context),cv=elem('canvas');
+  run("$('follow').value='off';centerOn=null;captureFrame=null;captureSize=null;captureMode=false;viewMode='2d';updateView();draw()");
+  const under=()=>JSON.parse(run('(()=>{const p=cameraTarget().position;return JSON.stringify([p[0]+(800-500)/lastView.scale,p[1]+(150-325)/lastView.scale])})()'));
+  const before=under();cv.onwheel({preventDefault(){},deltaY:-700,clientX:800,clientY:150});const after=under();
+  assert.ok(run('camera.zoom')>1.9,'The wheel still zooms');assert.ok(Math.hypot(after[0]-before[0],after[1]-before[1])<1e-6*Math.max(1,Math.hypot(...before)),'The point under the pointer stays put');
+  assert.ok(Math.hypot(...JSON.parse(run('JSON.stringify(camera.pan)')))>1,'The view centre moved');assert.match(run('capCommand()'),/--zoom [0-9.]+ --pan -?\d+,-?\d+/,'A render keeps the centre');
+  run("$('viewReset').onclick()");assert.equal(run('JSON.stringify(camera.pan)'),'[0,0]','Reset view recentres');assert.doesNotMatch(run('capCommand()'),/--pan/);
+  run("$('follow').value='player';draw()");cv.onwheel({preventDefault(){},deltaY:-300,clientX:800,clientY:150});assert.equal(run('JSON.stringify(camera.pan)'),'[0,0]','Follow modes stay on their unit');
+}
+{ // WASD pans along the screen; C centres on the pointer without zooming
+  const run=code=>vm.runInContext(code,context),cv=elem('canvas'),pan=()=>JSON.parse(run('JSON.stringify(camera.pan)'));
+  const press=(code,extra={})=>context.document.onkeydown({code,key:code.slice(-1).toLowerCase(),preventDefault(){},...extra});
+  run("$('follow').value='off';centerOn=null;captureMode=false;captureFrame=null;captureSize=null;playing=false;viewMode='2d';updateView();heldPan.clear();last=1000;draw()");
+  press('KeyD');run('frame(1100)');context.document.onkeyup({code:'KeyD'});assert.ok(pan()[0]>0&&Math.abs(pan()[1])<1e-9,'D pans right');run('frame(1200)');const held=pan();run('frame(1300)');assert.deepEqual(pan(),held,'Releasing the key stops');
+  run('updateView()');press('KeyW');run('frame(1400)');context.document.onkeyup({code:'KeyW'});assert.ok(pan()[1]<0&&Math.abs(pan()[0])<1e-9,'W pans up the screen');
+  run('camera.yaw=Math.PI/2;camera.pan=[0,0];draw()');press('KeyD');run('frame(1500)');context.document.onkeyup({code:'KeyD'});assert.ok(pan()[1]<0&&Math.abs(pan()[0])<1e-6,'Panning follows the turned view');
+  run('updateView();camera.zoom=3;draw()');const at=JSON.parse(run('(()=>{const p=cameraTarget().position;return JSON.stringify([p[0]+(700-500)/lastView.scale,p[1]+(200-325)/lastView.scale])})()'));
+  cv.onpointermove({clientX:700,clientY:200});press('KeyC');const now=JSON.parse(run('JSON.stringify(cameraTarget().position)'));
+  assert.ok(Math.hypot(now[0]-at[0],now[1]-at[1])<1e-6*Math.max(1,Math.hypot(...at)),'C centres on the point under the mouse');assert.equal(run('camera.zoom'),3,'without zooming');
+  cv.onpointerleave();const kept=pan();press('KeyC');assert.deepEqual(pan(),kept,'No pointer, no move');
+  run('camera.pan=[0,0]');press('KeyA',{target:{tagName:'INPUT',type:'search'}});press('KeyA',{ctrlKey:true});assert.equal(run('heldPan.size'),0,'Ignored while typing or with Ctrl');
+  run("$('follow').value='player';updateView();draw()");const unit=JSON.parse(run('JSON.stringify(cameraTarget().position)'));run('camera.pan=[250,0]');
+  assert.equal(JSON.parse(run('JSON.stringify(cameraTarget().position)'))[0],unit[0]+250,'A follow mode keeps following, offset');assert.match(run('capCommand()'),/--pan 250,0/);run("$('viewReset').onclick()");assert.deepEqual(pan(),[0,0]);
 }
 const result={status:'passed',method:'Node DOM/canvas simulation',checks:['sample loads','play/pause changes clock','scrub updates events','reset restores start','another exported recording loads','altitude and corrected Y projection','top-down toggle','orbit and zoom','target ID selection and designation changes','pilot centered throughout playback and zoom','formation separation','selected aircraft follow and whole-mission release'],note:'Browser rendering not visually verified; local-file navigation was blocked by browser policy.'};
-fs.writeFileSync(path.join(__dirname,'viewer-validation.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+openedTerrainChecks.then(()=>{fs.writeFileSync(path.join(__dirname,'viewer-validation.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));},err=>{console.error(err);process.exit(1);});

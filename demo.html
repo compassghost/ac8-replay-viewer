@@ -47,6 +47,15 @@
 
   <p>To make a video, open <b>Export</b>, keep <b>Export as Video</b>, set the start and end, and choose <b>Render video in browser</b>. Recent Chrome and Edge can do this; other browsers may not be able to encode the video. The local package also has a more robust Node.js renderer.</p>
 
+  <h2 id="using">Using the viewer</h2>
+  <div class="grid">
+    <div class="card"><b>Move around</b><br>Drag to orbit in 3D view and scroll to zoom (in <em>Whole mission</em> view, toward the mouse pointer). Hold <b>W A S D</b> to pan, press <b>C</b> to centre on the pointer, and use <em>Reset view</em> to recentre. <b>H</b> hides the interface.</div>
+    <div class="card"><b>Choose what you see</b><br>The side panel holds <em>Display Settings</em>: projectiles, components, destroyed unit markers and name labels. Close it with &raquo;; the <em>Display Settings</em> button brings it back.</div>
+    <div class="card"><b>Look up units</b><br><em>Unit Info</em> describes the selected unit, <em>Unit Tracker</em> searches units and lists their kills, and <em>Legend</em> pops up the colour key.</div>
+    <div class="card"><b>Read the 3D view</b><br>A line and dot below an aircraft show its altitude. Ground units and ships sit without them.</div>
+  </div>
+  <p style="margin-top:12px">No terrain is included. To draw terrain under a replay from your own terrain file, choose <b>Open terrain file</b> in <em>Display Settings</em>; it is read in your browser, not uploaded, and kept until you reload. See <code>README.md</code>.</p>
+
   <h2 id="how">Or convert locally</h2>
   <p>Faster for large saves, works offline, and suits scripts or a coding agent. You bring the save, your machine does the conversion.</p>
   <ol class="steps">
@@ -63,7 +72,7 @@ python build_index.py --default Replay5.json</pre></li>
   </ol>
   <p>Mission number = Mission ID &minus; 1. See <code>RUNBOOK.md</code> for details and video rendering.</p>
 
-  <p class="note">Unofficial fan tool. Not affiliated with or endorsed by BANDAI NAMCO. ACE COMBAT is a trademark of its owner. Kill credit is inferred from projectile geometry and is not recorded by the game. This package contains only extracted telemetry for two sample missions; no game files.</p>
+  <p class="note">Unofficial fan tool. Not affiliated with or endorsed by BANDAI NAMCO. ACE COMBAT is a trademark of its owner. Kill credit is inferred from projectile geometry and is not recorded by the game. This package contains only extracted telemetry for two sample missions; no game files. The MIT License covers the project's own code and documentation, not the game or anything taken from it, which belongs to its rights holders.</p>
   <p class="note" style="margin-top:0;border-top:0;padding-top:0">AI assistance disclosure: this project, including the converter, viewer, kill-attribution inference and documentation, was developed with AI coding assistance (Claude Code by Anthropic) under the direction of the repository owner.</p>
 </main>
 </body>
