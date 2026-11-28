@@ -427,11 +427,12 @@ vm.runInContext("load(m29)",context);
 }
 { // optional terrain: drawn only for a listed mission
   let fills=0;const orig=ctx.fill;ctx.fill=rule=>{if(rule==='evenodd')fills++;};
-  vm.runInContext('localTerrain={missions:{[replay.mission.MissionID]:{rings:[[[0,0],[500,0],[500,500]]]}}};draw()',context);assert.equal(fills,0,'Terrain is off by default');assert.equal(elem('terrainRows').hidden,false,'Controls show once a layer is loaded');
-  elem('dp-contours').onchange({target:{checked:true}});assert.equal(fills,0,'Contour lines alone fill nothing');
-  elem('dp-terrain').onchange({target:{checked:true}});assert.equal(fills,1,'A listed mission draws its land');
-  vm.runInContext('localTerrain={missions:{999:{rings:[[[0,0],[500,0],[500,500]]]}}};draw()',context);assert.equal(fills,1,'Another mission draws no land');
-  vm.runInContext('localTerrain=null;draw()',context);assert.equal(fills,1,'No layer, no land');assert.equal(elem('terrainRows').hidden,true);ctx.fill=orig;
+  vm.runInContext('localTerrain={missions:{[replay.mission.MissionID]:{rings:[[[0,0],[500,0],[500,500]]]}}};draw()',context);assert.equal(fills,1,'Terrain is on by default: a listed mission draws its land');assert.equal(elem('terrainRows').hidden,false,'Controls show once a layer is loaded');
+  assert.match(template,/id="dp-terrain" checked>/,'The checkbox starts ticked to match');assert.doesNotMatch(template,/id="dp-contours" checked/,'Contour lines start unticked');
+  elem('dp-terrain').onchange({target:{checked:false}});elem('dp-contours').onchange({target:{checked:true}});assert.equal(fills,1,'Contour lines alone fill nothing');
+  elem('dp-terrain').onchange({target:{checked:true}});assert.equal(fills,2,'Ticking terrain draws the land again');
+  vm.runInContext('localTerrain={missions:{999:{rings:[[[0,0],[500,0],[500,500]]]}}};draw()',context);assert.equal(fills,2,'Another mission draws no land');
+  vm.runInContext('localTerrain=null;draw()',context);assert.equal(fills,2,'No layer, no land');assert.equal(elem('terrainRows').hidden,true);ctx.fill=orig;
   // a mission with a height grid: nothing breaks without WebGL, and with it the surface is copied onto the view once per draw
   const hill='{missions:{[replay.mission.MissionID]:{mesh:{size:2,x0:0,y0:0,step:500,low:0,high:100,heights:\'AABkAAAAZAA=\'}}}}';
   let copies=0;const was=ctx.drawImage;ctx.drawImage=()=>{copies++;};context.atob=text=>Buffer.from(text,'base64').toString('binary');
