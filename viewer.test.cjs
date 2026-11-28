@@ -445,8 +445,23 @@ vm.runInContext("load(m29)",context);
   assert.deepEqual(['false','true'].map(sea=>vm.runInContext(`groundAt({size:2,x0:0,y0:0,step:10,sea:${sea},heights:'nP8AAAAAAAA='},0,0)`,context)),[-100,0],'Open sea is at 0');
   assert.equal(vm.runInContext("terrainVertices({size:2,x0:0,y0:0,step:1,low:0,high:1,sea:true,heights:'AAAAAAAAAAA='}).index.length",context),0,'Open sea has no surface');
   assert.equal(vm.runInContext("terrainVertices({size:2,x0:0,y0:0,step:1,low:0,high:100,sea:true,heights:'AABkAAAAZAA='}).index.length",context),6,'A coast does');
+  assert.equal(vm.runInContext("terrainVertices({size:2,x0:0,y0:0,step:1,low:0,high:100,sea:true,heights:'AAAAAAAAZAA='}).index.length",context),6,'A cell with any land is kept whole, for the shore to trim');
+  { // the shore picture: cut 0.5 m above the water, then corners rounded
+    const grid=rows=>JSON.stringify({cols:rows[0].length,rows:rows.length,x0:0,y0:0,step:100,low:0,high:100,sea:true,heights:Buffer.from(Int16Array.from(rows.flat()).buffer).toString('base64')});
+    const field=(rows,scale=4)=>{const f=JSON.parse(vm.runInContext(`JSON.stringify((f=>({width:f.width,height:f.height,data:Array.from(f.data)}))(coastField(${grid(rows)},${scale})))`,context));return {...f,at:(u,v)=>f.data[v*f.width+u]};};
+    const shore=field(Array(5).fill([0,0,10,10,10])),across=Array.from({length:shore.width},(_,u)=>shore.at(u,8));
+    assert.deepEqual([shore.width,shore.height],[17,17],'Four points per cell');
+    assert.deepEqual([across[0],across[16]],[0,255],'Plainly water and plainly land away from the shore');
+    assert.ok(across[4]<128&&across[5]>127,'The shore sits just past the last water point, where the surface passes 0.5 m: '+across.slice(3,8));
+    assert.ok(across.every((value,u)=>!u||value>=across[u-1]),'Rising steadily from water to land');
+    assert.ok(field([[0,0],[0,0]]).data.every(value=>value===0));assert.ok(field([[5,5],[5,5]]).data.every(value=>value===255));
+    // a square block of land: its outer corner is trimmed more than the middle of a side
+    const block=field([0,1,2,3,4,5].map(j=>[0,1,2,3,4,5].map(i=>i>2&&j>2?100:0))),edge=block.width-1;
+    assert.ok(block.at(9,9)<block.at(9,edge),'Corners are rounded: '+[block.at(9,9),block.at(9,edge)]);
+  }
   assert.equal(vm.runInContext("terrainVertices({cols:3,rows:2,x0:0,y0:0,step:1,low:0,high:100,heights:'AQACAAMABAAFAAYA'}).index.length",context),12,'A 3 by 2 grid is four triangles');
   assert.deepEqual(Array.from(vm.runInContext("terrainVertices({cols:3,rows:2,x0:10,y0:20,step:5,low:0,high:100,heights:'AQACAAMABAAFAAYA'}).v.slice(24,27)",context)),[15,25,5],'Rows follow columns');
+  const before=copies;vm.runInContext("localTerrain={missions:{[replay.mission.MissionID]:{mesh:{size:2,x0:0,y0:0,step:500,low:0,high:100,sea:true,heights:'AABkAAAAZAA='}}}};draw()",context);assert.equal(copies,before+1,'A coast is drawn with its shore picture');assert.equal(vm.runInContext('[...terrainGL.meshes.values()].pop().coast.scale',context),4);
   ctx.drawImage=was;delete context.atob;vm.runInContext('localTerrain=null;terrainGL=null;showTerrain=showContours=false',context);
   assert.equal(vm.runInContext('JSON.stringify([terrainTint(0),terrainTint(1)])',context),'[[5,16,40],[78,138,205]]');
   // the stock file's address and the page's security policy are set separately, so check they agree

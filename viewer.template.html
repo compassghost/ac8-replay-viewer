@@ -433,17 +433,120 @@ function terrainTint(f){const at=f*(TERRAIN_TINTS.length-1),i=Math.min(Math.floo
    (orthographic) camera as everything else, read from map(), with a depth buffer so nearer ground hides what is behind it. */
 let terrainGL=null;/* null: not tried yet; false: no WebGL here */
 let showTerrain=true,showContours=false;$('dp-terrain').onchange=e=>{showTerrain=!!e.target.checked;draw();};$('dp-contours').onchange=e=>{showContours=!!e.target.checked;draw();};
-function terrainRenderer(){if(terrainGL!==null)return terrainGL;terrainGL=false;try{const cv=document.createElement('canvas'),gl=cv.getContext?.('webgl',{preserveDrawingBuffer:true,antialias:true});if(!gl||!gl.getExtension('OES_element_index_uint'))return false;const lines=!!gl.getExtension('OES_standard_derivatives'),program=gl.createProgram();for(const [kind,source] of [[gl.VERTEX_SHADER,'attribute vec3 pos,col;uniform vec3 origin,sx,sy,near;uniform vec2 base,size;varying vec3 tint;varying float alt;void main(){vec3 r=pos-origin;vec2 s=base+vec2(dot(sx,r),dot(sy,r));gl_Position=vec4(s.x/size.x*2.0-1.0,1.0-s.y/size.y*2.0,-dot(near,r)/400000.0,1.0);tint=col;alt=pos.z;}'],[gl.FRAGMENT_SHADER,(lines?'#extension GL_OES_standard_derivatives : enable\n':'')+'precision highp float;uniform float showFill,showLines,gap,lo,span,bottom;varying vec3 tint;varying float alt;void main(){float l=0.0;'+(lines?'float d=abs(fract(alt/gap+0.5)-0.5)*gap,w=max(fwidth(alt),0.01);l=showLines*0.9*(1.0-smoothstep(0.3*w,1.5*w,d))*step(0.001,fwidth(alt));':'')+'vec3 line=vec3('+TERRAIN_LINE.map(v=>(v/255).toFixed(3))+'),bg=vec3('+TERRAIN_BG.map(v=>(v/255).toFixed(3))+');float rise=clamp(bottom+(1.0-bottom)*(alt-lo)/span,0.0,1.0);vec3 plain=mix(bg,line,'+TERRAIN_PEAK.toFixed(3)+'*rise);gl_FragColor=vec4(mix(showFill>0.5?tint:plain,line,l),1.0);}']]){const shader=gl.createShader(kind);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader));gl.attachShader(program,shader);}gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));cv.addEventListener('webglcontextlost',()=>{terrainGL=null;});terrainGL={cv,gl,program,meshes:new Map()};}catch(err){console.warn('Terrain needs WebGL:',err);}return terrainGL;}
+function terrainRenderer(){if(terrainGL!==null)return terrainGL;terrainGL=false;try{const cv=document.createElement('canvas'),gl=cv.getContext?.('webgl',{preserveDrawingBuffer:true,antialias:true});if(!gl||!gl.getExtension('OES_element_index_uint'))return false;const lines=!!gl.getExtension('OES_standard_derivatives'),program=gl.createProgram();for(const [kind,source] of [[gl.VERTEX_SHADER,'attribute vec3 pos,col;uniform vec3 origin,sx,sy,near;uniform vec2 base,size,gridStart;uniform float gridStep;varying vec3 tint;varying float alt;varying vec2 grid;void main(){grid=(pos.xy-gridStart)/max(gridStep,1.0);vec3 r=pos-origin;vec2 s=base+vec2(dot(sx,r),dot(sy,r));gl_Position=vec4(s.x/size.x*2.0-1.0,1.0-s.y/size.y*2.0,-dot(near,r)/400000.0,1.0);tint=col;alt=pos.z;}'],[gl.FRAGMENT_SHADER,(lines?'#extension GL_OES_standard_derivatives : enable\n':'')+'precision highp float;uniform float showFill,showLines,gap,lo,span,bottom,coastOn,texScale;uniform sampler2D coast;uniform vec2 texSize;varying vec3 tint;varying float alt;varying vec2 grid;void main(){float l=0.0,shore=1.0;'+(lines?'float d=abs(fract(alt/gap+0.5)-0.5)*gap,w=max(fwidth(alt),0.01);l=showLines*0.9*(1.0-smoothstep(0.3*w,1.5*w,d))*step(0.001,fwidth(alt));':'')+/* on open sea the shore comes from the coast picture, which replaces the 0 m contour */'if(coastOn>0.5){float c=texture2D(coast,(grid*texScale+0.5)/texSize).r;'+(lines?'float cw=max(fwidth(c),0.002);shore=clamp((c-0.5)/cw+0.5,0.0,1.0);l=max(l*step(0.5*gap,alt),showLines*0.9*(1.0-smoothstep(0.5*cw,2.0*cw,c-0.5)));':'shore=step(0.5,c);')+'if(shore<=0.0)discard;}vec3 line=vec3('+TERRAIN_LINE.map(v=>(v/255).toFixed(3))+'),bg=vec3('+TERRAIN_BG.map(v=>(v/255).toFixed(3))+');float rise=clamp(bottom+(1.0-bottom)*(alt-lo)/span,0.0,1.0);vec3 plain=mix(bg,line,'+TERRAIN_PEAK.toFixed(3)+'*rise);gl_FragColor=vec4(mix(showFill>0.5?tint:plain,line,l)*shore,shore);}']]){const shader=gl.createShader(kind);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader));gl.attachShader(program,shader);}gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));cv.addEventListener('webglcontextlost',()=>{terrainGL=null;});terrainGL={cv,gl,program,meshes:new Map()};}catch(err){console.warn('Terrain needs WebGL:',err);}return terrainGL;}
 const decodedHeights=new WeakMap();
 function terrainHeights(mesh){let z=decodedHeights.get(mesh);if(!z){const raw=atob(mesh.heights);z=new Int16Array((mesh.cols??mesh.size)*(mesh.rows??mesh.size));for(let i=0;i<z.length;i++)z[i]=raw.charCodeAt(2*i)|raw.charCodeAt(2*i+1)<<8;decodedHeights.set(mesh,z);}return z;}
 /* Height of the surface under a point, on the same two triangles per cell that are drawn; 0 beyond the grid and on open sea. */
 function groundAt(mesh,x,y){const cols=mesh.cols??mesh.size,rows=mesh.rows??mesh.size,fx=(x-mesh.x0)/mesh.step,fy=(y-mesh.y0)/mesh.step;if(!(fx>=0&&fy>=0&&fx<=cols-1&&fy<=rows-1))return 0;const i=Math.min(Math.floor(fx),cols-2),j=Math.min(Math.floor(fy),rows-2),a=fx-i,b=fy-j,z=terrainHeights(mesh),p=(di,dj)=>z[(j+dj)*cols+i+di];const height=a+b<=1?p(0,0)+a*(p(1,0)-p(0,0))+b*(p(0,1)-p(0,0)):p(1,1)+(1-a)*(p(0,1)-p(1,1))+(1-b)*(p(1,0)-p(1,1));return mesh.sea?Math.max(height,0):height;}
 /* Vertices carry their own colour: the altitude tint, lit from the north-west with slopes steepened a little so relief reads. */
-function terrainVertices(mesh){const {size,cols=size,rows=size,x0,y0,step,low,high,sea=false,floor=0}=mesh;const tints=Array.from({length:256},(_,i)=>terrainTint(i/255));const z=terrainHeights(mesh),v=new Float32Array(cols*rows*6),at=(i,j)=>z[Math.min(rows-1,Math.max(0,j))*cols+Math.min(cols-1,Math.max(0,i))];for(let j=0,k=0;j<rows;j++)for(let i=0;i<cols;i++){const dx=(at(i+1,j)-at(i-1,j))/(2*step)*2.5,dy=(at(i,j+1)-at(i,j-1))/(2*step)*2.5,light=Math.max(0,(dx*0.55+dy*0.55+0.63)/Math.hypot(dx,dy,1)),shade=0.45+0.85*light,height=at(i,j),tint=tints[Math.round(255*Math.min(1,Math.max(0,floor+(1-floor)*(height-low)/Math.max(high-low,1))))];v[k++]=x0+i*step;v[k++]=y0+j*step;v[k++]=height;for(let c=0;c<3;c++)v[k++]=Math.min(1,tint[c]*shade/255);}const index=new Uint32Array((cols-1)*(rows-1)*6);let used=0;const add=(a,b,c)=>{if(sea&&z[a]<=0&&z[b]<=0&&z[c]<=0)return;index[used++]=a;index[used++]=b;index[used++]=c;};for(let j=0;j<rows-1;j++)for(let i=0;i<cols-1;i++){const a=j*cols+i;add(a,a+1,a+cols);add(a+1,a+cols+1,a+cols);}return {v,index:index.subarray(0,used)};}
-function drawLocalMesh(map,mesh,w,h){const r=terrainRenderer();if(!r)return;const {gl,cv,program}=r;let held=r.meshes.get(mesh);if(!held){const {v,index}=terrainVertices(mesh);held={vertices:gl.createBuffer(),indices:gl.createBuffer(),count:index.length};gl.bindBuffer(gl.ARRAY_BUFFER,held.vertices);gl.bufferData(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,held.indices);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,index,gl.STATIC_DRAW);r.meshes.set(mesh,held);}
+function terrainVertices(mesh){const {size,cols=size,rows=size,x0,y0,step,low,high,sea=false,floor=0}=mesh;const tints=Array.from({length:256},(_,i)=>terrainTint(i/255));const z=terrainHeights(mesh),v=new Float32Array(cols*rows*6),at=(i,j)=>z[Math.min(rows-1,Math.max(0,j))*cols+Math.min(cols-1,Math.max(0,i))];for(let j=0,k=0;j<rows;j++)for(let i=0;i<cols;i++){const dx=(at(i+1,j)-at(i-1,j))/(2*step)*2.5,dy=(at(i,j+1)-at(i,j-1))/(2*step)*2.5,light=Math.max(0,(dx*0.55+dy*0.55+0.63)/Math.hypot(dx,dy,1)),shade=0.45+0.85*light,height=at(i,j),tint=tints[Math.round(255*Math.min(1,Math.max(0,floor+(1-floor)*(height-low)/Math.max(high-low,1))))];v[k++]=x0+i*step;v[k++]=y0+j*step;v[k++]=height;for(let c=0;c<3;c++)v[k++]=Math.min(1,tint[c]*shade/255);}const index=new Uint32Array((cols-1)*(rows-1)*6);let used=0;const add=(a,b,c)=>{index[used++]=a;index[used++]=b;index[used++]=c;};for(let j=0;j<rows-1;j++)for(let i=0;i<cols-1;i++){const a=j*cols+i;if(sea&&z[a]<=0&&z[a+1]<=0&&z[a+cols]<=0&&z[a+cols+1]<=0)continue;/* open sea; a cell touching land is kept whole, and the shader trims it to the shore */add(a,a+1,a+cols);add(a+1,a+cols+1,a+cols);}return {v,index:index.subarray(0,used)};}
+
+/* Shores on open sea. Water is exactly 0 in the whole-metre grid, so the shore is cut where the surface passes COAST_LEVEL and the cut's
+   corners are rounded. coastField is that picture at `scale` points per grid cell: how much of each point is land, 0 to 255. The shore
+   runs where it crosses half. Only points near a shore are worked out; everywhere else is plainly land or water. */
+const COAST_LEVEL = 0.5;     // metres above sea level
+const COAST_ROUNDING = 0.25; // width of the blur that rounds corners, in grid cells
+
+function coastField(mesh, scale) {
+  const cols = mesh.cols ?? mesh.size, rows = mesh.rows ?? mesh.size, z = terrainHeights(mesh);
+  const across = cols - 1, down = rows - 1;
+  const width = across * scale + 1, height = down * scale + 1;
+
+  // Each grid cell: 0 all water, 1 all land, 2 crossed by the shore
+  const kind = new Uint8Array(across * down);
+  for (let j = 0; j < down; j++) {
+    for (let i = 0; i < across; i++) {
+      const a = j * cols + i;
+      const dry = (z[a] > COAST_LEVEL) + (z[a + 1] > COAST_LEVEL) + (z[a + cols] > COAST_LEVEL) + (z[a + cols + 1] > COAST_LEVEL);
+      kind[j * across + i] = dry === 0 ? 0 : dry === 4 ? 1 : 2;
+    }
+  }
+  const column = u => Math.min(Math.floor(u / scale), across - 1);
+  const row = v => Math.min(Math.floor(v / scale), down - 1);
+
+  // Land (1) or water (0) at each fine point, on the same two triangles per cell that are drawn
+  const land = new Uint8Array(width * height);
+  for (let v = 0; v < height; v++) {
+    const j = row(v), b = v / scale - j;
+    for (let u = 0; u < width; u++) {
+      const i = column(u), k = kind[j * across + i];
+      if (k < 2) { land[v * width + u] = k; continue; }
+      const a = u / scale - i, p = j * cols + i;
+      const level = a + b <= 1
+        ? z[p] + a * (z[p + 1] - z[p]) + b * (z[p + cols] - z[p])
+        : z[p + cols + 1] + (1 - a) * (z[p + cols] - z[p + cols + 1]) + (1 - b) * (z[p + 1] - z[p + cols + 1]);
+      land[v * width + u] = level > COAST_LEVEL ? 1 : 0;
+    }
+  }
+
+  // A cell is plain when it and all its neighbours are the same: blurring would change nothing there
+  const plain = new Uint8Array(across * down);
+  for (let j = 0; j < down; j++) {
+    for (let i = 0; i < across; i++) {
+      const k = kind[j * across + i];
+      let same = k < 2;
+      for (let y = Math.max(j - 1, 0); same && y <= Math.min(j + 1, down - 1); y++) {
+        for (let x = Math.max(i - 1, 0); x <= Math.min(i + 1, across - 1); x++) same = same && kind[y * across + x] === k;
+      }
+      plain[j * across + i] = same ? 1 : 0;
+    }
+  }
+
+  // Round the corners: a Gaussian blur of the land picture, near shores only
+  const sigma = COAST_ROUNDING * scale, reach = Math.ceil(2.5 * sigma);
+  const bell = Array.from({ length: 2 * reach + 1 }, (_, n) => Math.exp(-((n - reach) ** 2) / (2 * sigma * sigma)));
+  const total = bell.reduce((sum, w) => sum + w, 0);
+  const data = new Uint8Array(width * height);
+  for (let v = 0; v < height; v++) {
+    const j = row(v);
+    for (let u = 0; u < width; u++) {
+      const c = j * across + column(u);
+      if (plain[c]) { data[v * width + u] = kind[c] * 255; continue; }
+      let sum = 0;
+      for (let dy = -reach; dy <= reach; dy++) {
+        const line = Math.min(height - 1, Math.max(0, v + dy)) * width;
+        let part = 0;
+        for (let dx = -reach; dx <= reach; dx++) part += bell[dx + reach] * land[line + Math.min(width - 1, Math.max(0, u + dx))];
+        sum += bell[dy + reach] * part;
+      }
+      data[v * width + u] = Math.round(255 * sum / (total * total));
+    }
+  }
+  return { data, width, height };
+}
+
+/* The coast picture on the graphics card, as fine as its largest texture allows (4 points per cell at most). */
+function coastTexture(gl, mesh) {
+  const longest = Math.max(mesh.cols ?? mesh.size, mesh.rows ?? mesh.size) - 1;
+  const largest = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+  const scale = Math.max(1, Math.min(4, Math.floor((largest - 1) / longest)));
+  const { data, width, height } = coastField(mesh, scale);
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, width, height, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, data);
+  for (const [name, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+    [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+  return { texture, scale, width, height };
+}
+
+/* Tells the shader whether this mesh has a shore to trim to, and where its picture sits on the grid. */
+function useCoast(gl, u, mesh, coast) {
+  gl.uniform1f(u('coastOn'), coast ? 1 : 0);
+  if (!coast) return;
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, coast.texture);
+  gl.uniform1i(u('coast'), 0);
+  gl.uniform2fv(u('gridStart'), [mesh.x0, mesh.y0]);
+  gl.uniform1f(u('gridStep'), mesh.step);
+  gl.uniform2fv(u('texSize'), [coast.width, coast.height]);
+  gl.uniform1f(u('texScale'), coast.scale);
+}
+
+function drawLocalMesh(map,mesh,w,h){const r=terrainRenderer();if(!r)return;const {gl,cv,program}=r;let held=r.meshes.get(mesh);if(!held){const {v,index}=terrainVertices(mesh);held={vertices:gl.createBuffer(),indices:gl.createBuffer(),count:index.length};gl.bindBuffer(gl.ARRAY_BUFFER,held.vertices);gl.bufferData(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,held.indices);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,index,gl.STATIC_DRAW);held.coast=mesh.sea?coastTexture(gl,mesh):null;r.meshes.set(mesh,held);}
 /* the camera as screen pixels per metre along each world axis, measured about the middle of the grid */
 const o=[mesh.x0+((mesh.cols??mesh.size)-1)*mesh.step/2,mesh.y0+((mesh.rows??mesh.size)-1)*mesh.step/2,mesh.low],base=map(...o),axes=[0,1,2].map(k=>{const p=map(...o.map((v,i)=>v+(i===k?1000:0)));return [(p[0]-base[0])/1000,(p[1]-base[1])/1000];}),sx=axes.map(a=>a[0]),sy=axes.map(a=>a[1]),n=[sx[1]*sy[2]-sx[2]*sy[1],sx[2]*sy[0]-sx[0]*sy[2],sx[0]*sy[1]-sx[1]*sy[0]],near=n.map(v=>v/(Math.hypot(...n)||1)),key=[...base,...sx,...sy,w,h,canvas.width,canvas.height,showTerrain,showContours].join();
-if(r.key!==key||r.shown!==mesh){if(cv.width!==canvas.width)cv.width=canvas.width;if(cv.height!==canvas.height)cv.height=canvas.height;gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,held.vertices);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,held.indices);['pos','col'].forEach((name,i)=>{const slot=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,3,gl.FLOAT,false,24,i*12);});const u=name=>gl.getUniformLocation(program,name);gl.uniform3fv(u('origin'),o);gl.uniform3fv(u('sx'),sx);gl.uniform3fv(u('sy'),sy);gl.uniform3fv(u('near'),near);gl.uniform2fv(u('base'),base);gl.uniform2fv(u('size'),[w,h]);gl.uniform1f(u('showFill'),showTerrain?1:0);gl.uniform1f(u('showLines'),showContours?1:0);gl.uniform1f(u('gap'),mesh.interval||250);gl.uniform1f(u('lo'),mesh.low);gl.uniform1f(u('span'),Math.max(mesh.high-mesh.low,1));gl.uniform1f(u('bottom'),mesh.floor||0);gl.drawElements(gl.TRIANGLES,held.count,gl.UNSIGNED_INT,0);r.key=key;r.shown=mesh;}ctx.drawImage(cv,0,0,w,h);}
+if(r.key!==key||r.shown!==mesh){if(cv.width!==canvas.width)cv.width=canvas.width;if(cv.height!==canvas.height)cv.height=canvas.height;gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,held.vertices);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,held.indices);['pos','col'].forEach((name,i)=>{const slot=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,3,gl.FLOAT,false,24,i*12);});const u=name=>gl.getUniformLocation(program,name);gl.uniform3fv(u('origin'),o);gl.uniform3fv(u('sx'),sx);gl.uniform3fv(u('sy'),sy);gl.uniform3fv(u('near'),near);gl.uniform2fv(u('base'),base);gl.uniform2fv(u('size'),[w,h]);gl.uniform1f(u('showFill'),showTerrain?1:0);gl.uniform1f(u('showLines'),showContours?1:0);gl.uniform1f(u('gap'),mesh.interval||250);gl.uniform1f(u('lo'),mesh.low);gl.uniform1f(u('span'),Math.max(mesh.high-mesh.low,1));gl.uniform1f(u('bottom'),mesh.floor||0);useCoast(gl,u,mesh,held.coast);gl.drawElements(gl.TRIANGLES,held.count,gl.UNSIGNED_INT,0);r.key=key;r.shown=mesh;}ctx.drawImage(cv,0,0,w,h);}
 /* Returns the height surface it drew, if any, so altitude lines can end on it. */
 function drawLocalTerrain(map,w,h){const layer=localTerrain?.missions?.[replay.mission?.MissionID],panel=$('terrainRows');panel.hidden=!localTerrain;$('dp-terrain').disabled=$('dp-contours').disabled=!layer;if(!layer||!(showTerrain||showContours))return;if(layer.mesh)drawLocalMesh(map,layer.mesh,w,h);const surface=layer.mesh&&terrainGL?layer.mesh:null,rings=layer.rings;if(!rings?.length)return surface;ctx.save();ctx.beginPath();for(const ring of rings){ring.forEach(([x,y],i)=>{const p=map(x,y,0);if(i)ctx.lineTo(...p);else ctx.moveTo(...p);});ctx.closePath();}if(showTerrain){ctx.fillStyle='rgba(88,132,150,0.34)';ctx.fill('evenodd');}if(showContours){ctx.strokeStyle='rgb('+TERRAIN_LINE+')';ctx.lineWidth=1.2;ctx.stroke();}ctx.restore();return surface;}
 /* Wallpaper Engine export: the page plus the loaded replay and the current view, as one HTML file (web_convert.wallpaper). */

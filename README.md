@@ -90,6 +90,8 @@ The viewer can draw terrain under a replay. This project includes no terrain. On
   *Show terrain* on if both options were off, and for the missions it lists it is used in place of the stock file.
 - A mission is drawn as flat land with its coastline, or as a shaded 3D surface (needs WebGL) with contour lines, where nearer
   ridges hide what is behind them. Units and trails are drawn on top.
+- Where a 3D surface meets open sea, the shore is cut 0.5 m above the water and its corners are rounded. This smooths the
+  height grid's steps and opens narrow inlets, but adds no detail the grid does not hold.
 - Over a 3D surface that is being shown, aircraft altitude lines end at the ground instead of sea level, so their length is the
   height above ground.
 - It is not part of Wallpaper Engine exports or of videos from the Node renderer.
