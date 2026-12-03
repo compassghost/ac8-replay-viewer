@@ -1,5 +1,24 @@
 import assert from 'node:assert/strict';
-import {dedupe,positionAt,quaternionAt,headingAt,stateAt,detectSections,sectionIndex,muxMp4,gridLevel} from './playback.mjs';
+import {dedupe,positionAt,quaternionAt,headingAt,stateAt,detectSections,sectionIndex,muxMp4,gridLevel,magnoliaEsmModel,magnoliaUnits,esmCylinderAt} from './playback.mjs';
+{ // ESM follows its source, has horizontal range, and ends at source destruction.
+  const source={id:10,recordedLabel:'E-767',tracks:{position:[[5,100,200,9000,1],[15,200,400,9500,0]],state:[[5,139],[12,137],[13,136]]}};
+  const other={...source,id:11,tracks:{...source.tracks,state:[[5,139],[14,137]]}};
+  const doc={mission:{MissionID:29},units:[other,source]};
+  assert.deepEqual(magnoliaUnits(doc),[source,other],'Resolve both sources independently of unit array order');
+  assert.deepEqual(magnoliaUnits({...doc,mission:{MissionID:22}}),[source,other],'Both M21 sources have support');
+  assert.deepEqual(magnoliaUnits({...doc,mission:{MissionID:27}}),[],'Do not give unrelated AWACS an assumed ESM range');
+  assert.equal(esmCylinderAt(null,10),null);
+  assert.equal(esmCylinderAt(source,4.99),null,'No volume before spawn');
+  assert.equal(esmCylinderAt({...source,tracks:{...source.tracks,state:[]}},10),null);
+  const v=esmCylinderAt(source,10,30000);
+  assert.deepEqual(v.center,[150,300,9250]);assert.equal(v.radius,8000);assert.equal(v.top,30000);
+  assert.equal(esmCylinderAt(source,10,10000).radius,v.radius,'Display height cannot change horizontal support range');
+  assert.equal(esmCylinderAt(source,12),null,'Remove support at destruction, before despawn');
+  assert.ok(esmCylinderAt(other,12),'The other aircraft keeps its cylinder after the first dies');
+  assert.equal(esmCylinderAt(source,13),null);
+  assert.equal(magnoliaEsmModel().estimated,true);
+  assert.ok(magnoliaEsmModel().observedMin<8000&&magnoliaEsmModel().observedMax>8000);
+}
 { // Scene cuts: >2 km player jump within 1 s; two jumps at one instant (player and wingman rows) count once.
   const doc={units:[{isPlayer:true,tracks:{position:[[0,0,0,0,0],[1,100,0,0,0],[5,200,0,0,0],[5.5,20000,0,0,0],[6,20100,0,0,0],[9,60000,0,0,0],[9.5,70000,0,0,0]]}}]};
   assert.deepEqual(detectSections(doc),[5.5,9.5]);

@@ -78,6 +78,8 @@ position, while *Smart unit scaling* is on. Red lines run from an attacker to it
 below them showing altitude; their components, ground units and ships do not. Unlabeled fixed structures that the save files
 under its aircraft carrier icon type are named *Structure*.
 
+Magnolia's M21/M28 ESM support is shown as a moving cylinder (a circle in Top down), with a Display Settings toggle. Its **8 km horizontal radius is estimated** from missile telemetry; boosted and normal launches bracket the observed boundary at approximately 7.5–8.3 km. The cylinder's height is illustrative, not an altitude restriction. It disappears when the supporting E-767 is destroyed.
+
 ## Terrain
 
 The viewer can draw terrain under a replay. This project includes no terrain. Once some is loaded, *Display Settings* has

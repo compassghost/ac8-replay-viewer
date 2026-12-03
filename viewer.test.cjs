@@ -532,5 +532,31 @@ vm.runInContext("load(m29)",context);
   run("$('follow').value='player';updateView();draw()");const unit=JSON.parse(run('JSON.stringify(cameraTarget().position)'));run('camera.pan=[250,0]');
   assert.equal(JSON.parse(run('JSON.stringify(cameraTarget().position)'))[0],unit[0]+250,'A follow mode keeps following, offset');assert.match(run('capCommand()'),/--pan 250,0/);run("$('viewReset').onclick()");assert.deepEqual(pan(),[0,0]);
 }
+{ // The estimated ESM volume appears only while Magnolia is alive; the toggle and exports agree.
+  context.esmTestDoc=JSON.parse(fs.readFileSync(path.join(__dirname,'Replay3.json'),'utf8'));
+  const run=code=>vm.runInContext(code,context),originalStroke=ctx.stroke;let esmStrokes=0;
+  ctx.stroke=function(){if(ctx.strokeStyle==='rgba(103,232,190,0.6)')esmStrokes++;};
+  run("load(esmTestDoc);viewMode='3d';setEsmSupport(true);time=1450;draw()");
+  assert.ok(esmStrokes>=6,'Draw both cylinders while their sources are alive');
+  assert.deepEqual(JSON.parse(run('JSON.stringify(esmSources.map(u=>u.id))')),[10086,10101],'Both E-767s receive support cylinders');
+  assert.equal(elem('dp-esm').disabled,false);
+  assert.equal(elem('esmOption').hidden,false,'Show the ESM option in M28');
+  esmStrokes=0;run('time=1320;draw()');assert.equal(esmStrokes,0,'No support before spawn');
+  esmStrokes=0;run('time=1666.535;draw()');assert.equal(esmStrokes,0,'No support after destruction');
+  esmStrokes=0;run("time=1450;viewMode='2d';draw()");assert.equal(esmStrokes,2,'Top down shows both horizontal circles');
+  esmStrokes=0;elem('dp-esm').onchange({target:{checked:false}});assert.equal(esmStrokes,0);
+  assert.equal(run('viewSettings().esm'),false);assert.match(run('capCommand()'),/--no-esm/);
+  run('const esmSaved=saveViewState();setEsmSupport(true);restoreViewState(esmSaved)');assert.equal(run('showEsm'),false);
+  context.document.getElementById('viewSettings').textContent=JSON.stringify(JSON.parse(run('JSON.stringify(viewSettings())')));
+  run('setEsmSupport(true);applyViewSettings()');assert.equal(run('showEsm'),false,'Wallpaper settings preserve the toggle');
+  run("load({...esmTestDoc,mission:{MissionID:2}});setEsmSupport(true);time=1450;draw()");
+  assert.equal(elem('dp-esm').disabled,true);assert.equal(run('esmSources.length'),0,'Do not retain the previous replay sources');
+  assert.equal(elem('esmOption').hidden,true,'Hide the entire ESM option outside supported missions');
+  context.esmM21Doc=JSON.parse(fs.readFileSync(path.join(__dirname,'Replay5.json'),'utf8'));run('load(esmM21Doc)');
+  assert.deepEqual(JSON.parse(run('JSON.stringify(esmSources.map(u=>u.id))')),[1691,1701]);assert.equal(elem('esmOption').hidden,false,'Show the ESM option in M21');
+  esmStrokes=0;run("viewMode='2d';time=865;draw()");assert.equal(esmStrokes,1,'The second M21 cylinder persists after the first source leaves');
+  assert.doesNotMatch(template,/Estimated horizontal range\. Cylinder height is illustrative\./,'No ESM subtext');
+  ctx.stroke=originalStroke;
+}
 const result={status:'passed',method:'Node DOM/canvas simulation',checks:['sample loads','play/pause changes clock','scrub updates events','reset restores start','another exported recording loads','altitude and corrected Y projection','top-down toggle','orbit and zoom','target ID selection and designation changes','pilot centered throughout playback and zoom','formation separation','selected aircraft follow and whole-mission release'],note:'Browser rendering not visually verified; local-file navigation was blocked by browser policy.'};
 openedTerrainChecks.then(()=>{fs.writeFileSync(path.join(__dirname,'viewer-validation.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));},err=>{console.error(err);process.exit(1);});

@@ -361,3 +361,27 @@ Relevant asset paths include `/Game/Maps/Menu/Briefing/PL_Debriefing`, `/Game/Bl
 - The name hash in `NamedHashToIDMap`.
 - Channel 6, and record types 28, 37, 39 and 120.
 - Map geometry alignment, native icon scaling, trail fade and camera behavior.
+
+## Magnolia ESM range (estimated, 2026-12-02)
+
+In two M28 recordings, standard player missiles show approximately 139 m/s^2
+normal acceleration versus 360 m/s^2 on boosted launches. In the first recording,
+boosted launches extend to 7.509 km horizontal distance from the first allied
+E-767; the second E-767 is much farther away during those launches. In the second
+recording, player missiles at 8.308 km and 8.499 km retain the normal acceleration
+signature, including special missiles whose normal speed differs from MSL.
+The viewer uses an estimated 8 km radius within this observed bracket.
+
+This is an observational estimate, not a decoded native ESM field or a statistical
+confidence interval. Launches are grouped by weapon and acceleration after launch;
+short flights and steering-dependent speed estimates are not treated as proof of
+an unboosted speed cap. Turning follows target demand, so the tracks do not yet
+establish a separate maximum-turn-rate multiplier. Missile data primarily constrain the first
+E-767. Both allied E-767s receive the shared estimated radius in M21 and M28;
+each volume follows its own source and ends independently.
+
+The UI draws a vertical cylinder with horizontal radius only, active between
+source spawn and destruction. Its finite display height covers recorded flight
+altitudes and does not imply a vertical gameplay restriction. The overlay is
+included in video and wallpaper exports and can be disabled in Display Settings
+(`--no-esm` for the Node video renderer).

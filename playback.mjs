@@ -35,6 +35,28 @@ export function stateAt(rows,t) {
   let lo=0,hi=rows.length;while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid][0]<=t)lo=mid+1;else hi=mid;}
   return lo?rows[lo-1][1]:null;
 }
+// M28 Magnolia: missile acceleration changes from about 139 to 360 m/s^2.
+// Boosted launches reach 7.51 km; normal launches in the second recording reach
+// 8.31 km. 8 km is an estimate within that observed bracket, not a native field.
+export function magnoliaEsmModel() {
+  return {radius:8000,observedMin:7500,observedMax:8310,estimated:true};
+}
+export function magnoliaUnits(doc) {
+  if(![22,29].includes(doc.mission?.MissionID))return [];
+  // Both allied E-767s provide support in M21 and M28. Apply the shared
+  // estimated radius independently to each aircraft.
+  return doc.units.filter(u=>String(u.recordedLabel||'').toUpperCase()==='E-767'
+    &&u.tracks.position.length&&(u.tracks.state||[]).some(r=>r[1]&128))
+    .sort((a,b)=>a.tracks.position[0][0]-b.tracks.position[0][0]||a.id-b.id);
+}
+export function esmCylinderAt(unit,t,ceiling=20000) {
+  if(!unit||!unit.tracks.position.length||t<unit.tracks.position[0][0])return null;
+  const state=stateAt(unit.tracks.state||[],t);
+  if(state==null||(state&3)!==3||!(state&128))return null;
+  const p=positionAt(unit.tracks.position,t);
+  // ESM uses horizontal range: the finite ceiling is only a drawing extent.
+  return {center:p,radius:magnoliaEsmModel().radius,bottom:0,top:ceiling};
+}
 // Scene cuts: the player (and wingmen) teleport kilometres between two samples less than a second apart. Returns the sorted
 // times (seconds) at which a new section starts, excluding 0. Derived, not a native field.
 const SECTION_JUMP_METERS=2000,SECTION_JUMP_SECONDS=1;
