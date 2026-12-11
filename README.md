@@ -54,7 +54,8 @@ Mission numbers follow the game's mission numbering: **Mission number = Mission 
   ship's guns and missile cells, unlabeled child objects and destroyed unit markers; track component kills such as AA guns and
   turrets; *Smart unit scaling* (stretches a vehicle's marker, per axis, to reach its furthest components, and draws very large
   aircraft by their wingspan; on by default); and
-  which units get name labels. *Experimental: Kill source* shows the weapon next to kills,
+  which units get name labels. *Weapons on projectiles* names each projectile's weapon beside it, such as MSL, LAAM or SOD
+  (off by default). *Experimental: Kill source* shows the weapon next to kills,
   off by default because kill credit is not recorded by the game. The **»** button closes the panel and a *Display Settings* button,
   rightmost over the view, brings it back. On a narrow screen the panel starts closed and opens over the view.
 - **Export** (bottom right) offers two choices:

@@ -120,6 +120,7 @@ Main options:
 | `--camera whole\|dynamic\|player\|selected\|target` | Camera mode. `selected` and `target` need `--unit <id>`; `target` frames two units and also needs `--target <locked id>`. |
 | `--frame x0,y0,x1,y1` | A framing rectangle in view-plane metres (from the Export panel). |
 | `--missiles` | Show projectiles. |
+| `--weapon-labels` | Name each projectile's weapon beside it (with `--missiles`). |
 | `--components` | Show components (a ship's guns, missile cells, turrets) as small markers. |
 | `--component-kills` | Also credit kills of components and structures (AA guns, SAMs, ship guns, turrets, parts). |
 | `--no-smart-scale` | Draw every marker at its normal size. By default a vehicle's marker is stretched, per axis, to reach its furthest components. |
