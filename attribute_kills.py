@@ -1,11 +1,14 @@
 """Infer who destroyed whom from projectile tracks (derived, not a native kill-credit field).
 
 Findings this relies on (see FORMAT.md): the replay contains thousands of unlabeled, flag==2 objects whose
-translation tracks are projectiles (guns ~1.5 s lifetime, missiles ~20-30 s). A projectile's first sample lies a few
-metres from its shooter at launch time; a destroyed unit usually has a projectile within tens of metres at death time.
+translation tracks are projectiles, and a fire record (type 35) names each one's shooter and weapon. No record names
+what destroyed a unit. Where a hit record (type 38) coincides with the victim's final damage, that projectile is credited; otherwise
+it is inferred: a destroyed unit usually has a projectile within tens of metres at death time.
+For a projectile without a fire record, the shooter is the unit nearest its first sample and the weapon follows from its flight.
 
 Usage: python attribute_kills.py Replay3.sav Replay3.json
-Adds events[].attacker = {unitId, weapon, projectileId, missDistance, launchDistance, confidence} to destroyed events.
+Adds events[].attacker = {unitId, weapon, weaponName, shooterSource, projectileId, missDistance, launchDistance, confidence}
+to destroyed events.
 """
 import bisect, json, math, pathlib, struct, sys
 
@@ -66,6 +69,38 @@ def weapon_of(f):
         # slow, falling from height and not a gun burst: dropped ordnance (XSDB guided bomb = one projectile; SFFS = a line of them)
         return 'bomb' if sp[0] < GUN_MUZZLE_SPEED and f[0][3] - f[-1][3] >= BOMB_DROP_METERS else 'gun'
     return 'gun' if f[-1][0] - f[0][0] < 2 else 'missile'
+
+
+# Weapon blueprint class (fire record, type 35) -> (kind, name). Matched on the start of the class name without BP_ and wp_/plwp_.
+# Kind None: the class says nothing about how it flies (laser, barrier, ESM), so the flight decides.
+WEAPON_CLASSES = (
+    ('sffs', 'bomb', 'SFFS'), ('sod', 'bomb', 'SOD'), ('xsdb', 'bomb', 'XSDB'), ('ugbl', 'bomb', 'UGBL'), ('ugb', 'bomb', 'UGB'),
+    ('msl', 'missile', 'MSL'), ('sam_', 'missile', 'SAM'), ('sasm', 'missile', 'SASM'), ('saam', 'missile', 'SAAM'),
+    ('4aam', 'missile', '4AAM'), ('hcaa', 'missile', 'HCAA'), ('hpaa', 'missile', 'HPAA'), ('laam', 'missile', 'LAAM'),
+    ('qaam', 'missile', 'QAAM'), ('lagm', 'missile', 'LAGM'), ('lasm', 'missile', 'LASM'), ('lacm', 'missile', 'LACM'),
+    ('mpbm', 'missile', 'MPBM'), ('damagearea_mpbm', 'missile', 'MPBM'), ('vls', 'missile', 'VLS'),
+    ('micromissile', 'missile', 'micro missile'),
+    ('mgp', 'gun', 'MGP'), ('gun', 'gun', 'gun'), ('aagun', 'gun', 'AA gun'), ('ciws', 'gun', 'CIWS'), ('flakgun', 'gun', 'flak'),
+    ('eml', 'gun', 'railgun'), ('artillery', 'gun', 'artillery'), ('superlongmaingun', 'gun', 'main gun'),
+    ('swingtls', None, 'TLS'), ('tls', None, 'TLS'), ('barrier', None, 'barrier pulse'), ('esm', None, 'ESM'),
+)
+
+
+def weapon_info(weapon_class):
+    """(kind, name) of a weapon blueprint class such as BP_plwp_hpaa_r0_C. An unknown class keeps its own name and has no kind."""
+    core = weapon_class[:-2] if weapon_class.endswith('_C') else weapon_class
+    core = core[3:] if core.startswith('BP_') else core
+    for prefix in ('plwp_', 'wp_'):
+        core = core[len(prefix):] if core.startswith(prefix) else core
+    for start, kind, name in WEAPON_CLASSES:
+        if core.lower().startswith(start):
+            return kind, name
+    return None, core
+
+
+def kind_of(shot, f):
+    """'missile', 'gun' or 'bomb': from the fire record's weapon class when there is one, else from the flight."""
+    return (shot and weapon_info(shot['weaponClass'])[0]) or weapon_of(f)
 
 
 def projectiles(replay):
@@ -150,7 +185,29 @@ def gun_burst(units, shooter, pid0, t0, gun_starts, victim_id):
     return False
 
 
-def attribute(doc, projs, fire=None):
+HIT_BEFORE_DEATH = 0.1    # seconds; a final hit is logged at, or just before, the destruction
+HIT_AFTER_DEATH = 0.05
+SAME_INSTANT = 0.002      # a hit record and the damage it did carry the same time
+
+
+def final_hit(victim_id, t, damage_times, shots, hits, hit_times):
+    """The projectile whose hit record coincides with damage the victim took as it was destroyed, or None. With several, the one
+    nearest the destruction, then one that was aimed at this victim."""
+    found = []
+    for ht, pid in hits[bisect.bisect_left(hit_times, t - HIT_BEFORE_DEATH):bisect.bisect_right(hit_times, t + HIT_AFTER_DEATH)]:
+        shot = shots.get(pid)
+        if shot and shot['shooterId'] != victim_id and any(abs(d - ht) <= SAME_INSTANT for d in damage_times):
+            found.append((abs(t - ht), shot['targetId'] != victim_id, pid))
+    return min(found)[2] if found else None
+
+
+def attribute(doc, projs, fire=None, shots=None, hits=None):
+    shots = shots or {}
+    hits = hits or []
+    hit_times = [h[0] for h in hits]
+    damage = {}
+    for h in doc.get('healthEvents', []):
+        damage.setdefault(h['unitId'], []).append(h['t'])
     units = [u for u in doc['units'] if u['tracks']['position'] and u['iconType'] in VEHICLE_TYPES]
     by_id = {u['id']: u for u in units}
     for u in units:
@@ -162,13 +219,21 @@ def attribute(doc, projs, fire=None):
         event.pop('attacker', None)   # re-derive everything; stale attributions from an older rule must not survive
     flights = [(pid, rows, in_flight(rows)) for pid, rows in projs]
     flights = [x for x in flights if len(x[2]) >= 2]
-    gun_starts = sorted((rows[0][0], rows[0][1:], pid) for pid, rows, f in flights if weapon_of(f) == 'gun')   # launch time and position of every gun-class round
+    flight_of = {pid: (rows, f) for pid, rows, f in flights}
+    # launch time and position of every gun round that has no fire record, for the burst test on such rounds
+    gun_starts = sorted((rows[0][0], rows[0][1:], pid) for pid, rows, f in flights if pid not in shots and weapon_of(f) == 'gun')
     found = 0
     for event in doc['events']:
         if event.get('type') != 'destroyed' or event['unitId'] not in victims:
             continue
         victim = victims[event['unitId']]
         t = event['t']
+        # First choice: a hit record that lines up with the victim's damage. Otherwise fall back to geometry.
+        pid = final_hit(victim['id'], t, damage.get(victim['id'], []), shots, hits, hit_times)
+        if pid is not None and shots[pid]['shooterId'] in victims:
+            event['attacker'] = hit_credit(event, victim, pid, shots[pid], flight_of.get(pid), by_id)
+            found += 1
+            continue
         if not victim_position(victim, t, event):
             continue
         # The killing projectile is the one whose flight ENDS at the moment of destruction. Earlier hits that merely
@@ -177,6 +242,8 @@ def attribute(doc, projs, fire=None):
         for pid, rows, f in flights:
             if f[0][0] > t or f[-1][0] < t - MAX_IMPACT_GAP:
                 continue
+            if pid in shots and shots[pid]['shooterId'] == victim['id']:
+                continue   # a unit's own weapon is not what destroyed it
             te = min(t, f[-1][0])
             q = projectile_position(f, te) if te < f[-1][0] else f[-1][1:]
             vp = victim_position(victim, te, event)
@@ -192,18 +259,27 @@ def attribute(doc, projs, fire=None):
         if not best:
             continue
         _, miss, pid, rows, f, gap = best
-        shooter = nearest_shooter(units, rows[0], victim['id'])
-        if not shooter or shooter[0] > MAX_LAUNCH:
-            continue
-        weapon = weapon_of(f)
-        if weapon == 'gun' and start_speed(f) < GUN_MUZZLE_SPEED and not gun_burst(units, shooter[1], pid, rows[0][0], gun_starts, victim['id']):
-            continue   # a lone slow round with no gun burst around it is not evidence of a gun firing: leave the kill unattributed
+        shot = shots.get(pid)
+        weapon = kind_of(shot, f)
+        if shot and shot['shooterId'] in victims:
+            shooter_id, source = shot['shooterId'], 'recorded'
+            start = unit_position(by_id[shooter_id], rows[0][0]) if shooter_id in by_id else None
+            launch = math.dist(start, rows[0][1:]) if start else None
+        else:
+            near = nearest_shooter(units, rows[0], victim['id'])
+            if not near or near[0] > MAX_LAUNCH:
+                continue
+            if weapon == 'gun' and start_speed(f) < GUN_MUZZLE_SPEED and not gun_burst(units, near[1], pid, rows[0][0], gun_starts, victim['id']):
+                continue   # a lone slow round with no gun burst around it is not evidence of a gun firing: leave the kill unattributed
+            shooter_id, source, launch = near[1]['id'], 'inferred', near[0]
         event['attacker'] = {
-            'unitId': shooter[1]['id'],
+            'unitId': shooter_id,
             'weapon': weapon,
+            'weaponName': weapon_info(shot['weaponClass'])[1] if shot else None,
+            'shooterSource': source,
             'projectileId': pid,
             'missDistance': round(miss, 1),
-            'launchDistance': round(shooter[0], 1),
+            'launchDistance': None if launch is None else round(launch, 1),
             'impactTime': round(f[-1][0], 2),
             'secondsImpactToDeath': round(gap, 1),
             'confidence': 'inferred-high' if (miss < 50 and abs(gap) <= MAX_IMPACT_GAP) or (miss < 100 and abs(gap) <= 0.5) else 'inferred-low',
@@ -214,6 +290,33 @@ def attribute(doc, projs, fire=None):
     for u in units:
         u.pop('_times', None)
     return found
+
+
+def hit_credit(event, victim, pid, shot, flight, by_id):
+    """events[].attacker for a destruction explained by a hit record. Distances are filled in where the tracks allow."""
+    kind, name = weapon_info(shot['weaponClass'])
+    miss = launch = impact = None
+    if flight:
+        rows, f = flight
+        impact = f[-1][0]
+        te = min(event['t'], impact)
+        q = projectile_position(f, te) if te < impact else f[-1][1:]
+        vp = victim_position(victim, te, event)
+        miss = math.dist(q, vp) if q and vp else None
+        start = unit_position(by_id[shot['shooterId']], rows[0][0]) if shot['shooterId'] in by_id else None
+        launch = math.dist(start, rows[0][1:]) if start else None
+    return {
+        'unitId': shot['shooterId'],
+        'weapon': kind or (weapon_of(flight[1]) if flight else 'missile'),
+        'weaponName': name,
+        'shooterSource': 'recorded',
+        'projectileId': pid,
+        'missDistance': None if miss is None else round(miss, 1),
+        'launchDistance': None if launch is None else round(launch, 1),
+        'impactTime': None if impact is None else round(impact, 2),
+        'secondsImpactToDeath': None if impact is None else round(event['t'] - impact, 1),
+        'confidence': 'recorded-hit',
+    }
 
 
 def mark_collateral(doc, by_id):
@@ -324,7 +427,7 @@ def player_aim(player, victim, event):
 
 
 def mark_player_guns(doc, units, by_id, fire=None):
-    """Most saves do not record the player's own gun rounds as projectile objects (M4 and M5, flown in the MiG-21bis, do). A kill
+    """The saves do not record the player's standard gun rounds (MGP pod rounds are recorded like any other weapon). A kill
     where the player's nose was pointed at the victim shortly before it died, within gun range, is inferred to be a player gun
     kill. With trigger data (`fire`, record type 68) the trigger must also have been down, and the wider FIRE_AIM_* angles apply.
     Evidence needed depends on what the projectile match offers (angles below are the ones used without trigger data):
@@ -352,7 +455,9 @@ def mark_player_guns(doc, units, by_id, fire=None):
             continue
         angle, dist = aim
         weak_deg, decent_deg = (FIRE_AIM_DEGREES, FIRE_AIM_DECENT_DEGREES) if fire is not None else (PLAYER_GUN_DEGREES, PLAYER_GUN_STRONG_DEGREES)
-        if not prior:
+        if prior and prior['confidence'] == 'recorded-hit':
+            ok, tag = False, 'strong'   # a logged hit is never overruled by where the nose pointed
+        elif not prior:
             ok, tag = angle <= weak_deg, None
         elif prior['weapon'] == 'collateral' or prior['confidence'] == 'inferred-low':
             ok, tag = angle <= weak_deg, 'weak'
@@ -382,15 +487,15 @@ def main():
     replay = ac8.Replay(sav)
     players = [u for u in doc['units'] if u.get('isPlayer')]
     fire = player_fire_intervals(replay, players[0]['id'], doc['duration']) if players else None
-    found = attribute(doc, projectiles(replay), fire)
+    found = attribute(doc, projectiles(replay), fire, replay.shots(), replay.hits())
     if fire is not None:
         doc['playerFire'] = {'unitId': players[0]['id'], 'intervals': fire, 'source': 'record type 68 on the player object: trigger press/release (inferred meaning)'}
     else:
         doc.pop('playerFire', None)
     total = sum(1 for e in doc['events'] if e.get('type') == 'destroyed')
-    note = 'events[].attacker is inferred from projectile geometry, not a native kill-credit field'
-    if note not in doc.setdefault('warnings', []):
-        doc['warnings'].append(note)
+    note = 'events[].attacker is not a native kill-credit field. confidence "recorded-hit": a hit record (type 38) lines up with the final damage; otherwise the projectile is inferred from geometry. Shooter and weapon come from the fire record (type 35) where shooterSource is "recorded"'
+    stale = ('events[].attacker is', 'events[].attacker:')
+    doc['warnings'] = [w for w in doc.get('warnings', []) if not w.startswith(stale)] + [note]
     js.write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')), encoding='utf-8', newline='')
     print(('Trigger data: %d bursts. ' % len(fire) if fire is not None else 'No usable trigger data. ') + f'Attributed {found} of {total} destruction events')
 

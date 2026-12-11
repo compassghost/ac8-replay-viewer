@@ -135,6 +135,18 @@ class Replay:
    result.append({'id':ident,'classIndex':None if cls==65535 else cls,'flags':flags,'iconTypeCode':typ,'categoryCode':sub,'extraCodes':[unk1,unk2],'iconOffset':list(self.unpack('<3d',rec,56)),'channels':list(channels),'recordOffset':rec['virtual']})
   if len({x['id'] for x in result})!=len(result):raise FormatError('Duplicate object IDs')
   return sorted(result,key=lambda x:x['id'])
+ def shots(self):
+  """Fire records (type 35, see FORMAT.md) as {projectileId: {t, shooterId, targetId, weaponClass}}. Not every shot has a projectile object (AA guns, lasers)."""
+  strings=self.system.get('StringList',[]);result={}
+  for rec in self.records.values():
+   if rec['type']!=35 or rec['payload']+80>rec['size']:continue
+   target,shooter,projectile=self.unpack('<3i',rec,rec['payload']+64);path,cls=self.unpack('<2H',rec,rec['payload']+76)
+   if path>=len(strings) or cls>=len(strings) or not strings[path].startswith('/Game/'):continue
+   result[projectile]={'t':self.unpack('<f',rec,12)[0],'shooterId':shooter,'targetId':target,'weaponClass':strings[cls]}
+  return result
+ def hits(self):
+  """Hit records (type 38, see FORMAT.md) as [(time, projectileId)], in time order."""
+  return sorted((self.unpack('<f',rec,12)[0],self.unpack('<i',rec,16)[0]) for rec in self.records.values() if rec['type']==38 and rec['size']>=20)
  def summary(self):
   return {'file':self.path.name,'sha256':self.sha256,'outer':self.outer,'frontBytes':self.front,'backBytes':self.back,'recordCount':len(self.records),'recordTypes':dict(sorted(self.counts.items())),'objectCount':len(self.objects()),'debriefingObjectCount':sum(bool(x['flags']&0x21) for x in self.objects()),'strings':self.system.get('StringList',[]),'systemProperties':[{'name':t['name'],'type':t['type'],'size':t['size']} for t in self.system_tags]}
  def validate(self):

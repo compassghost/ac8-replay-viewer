@@ -54,8 +54,8 @@ Mission numbers follow the game's mission numbering: **Mission number = Mission 
   ship's guns and missile cells, unlabeled child objects and destroyed unit markers; track component kills such as AA guns and
   turrets; *Smart unit scaling* (stretches a vehicle's marker, per axis, to reach its furthest components, and draws very large
   aircraft by their wingspan; on by default); and
-  which units get name labels. *Experimental: Kill source* shows the inferred weapon type (gun, missile, bomb) next to kills,
-  off by default because the save records no weapon type. The **»** button closes the panel and a *Display Settings* button,
+  which units get name labels. *Experimental: Kill source* shows the weapon next to kills,
+  off by default because kill credit is not recorded by the game. The **»** button closes the panel and a *Display Settings* button,
   rightmost over the view, brings it back. On a narrow screen the panel starts closed and opens over the view.
 - **Export** (bottom right) offers two choices:
   - *Export as Video:* draw a framing rectangle and set start/end markers, then either **Render video in browser** (an MP4 made in
@@ -193,12 +193,11 @@ the save.
   mission ran about 46 minutes, so its final phase was never recorded.
 - An unmodded Mission 28 (34:28) used about 85% of the buffer.
 
-### Weapon types and kill credit are experimental
+### Kill credit is experimental
 
-The saves tested so far do not record who destroyed what, and they hold less detail than reliable attribution needs: for
-non-player aircraft even the weapon type is missing. Weapons and kill credit are therefore estimates, and further work on the
-viewer cannot make them certain. When the player and a wingman attack the same target at the same time, the kill cannot be
-guaranteed to either of them. See [Why kill credit is only inferred](#why-kill-credit-is-only-inferred).
+The saves record who fired each projectile and with what, but hold no kill credit. Most kills are matched to a logged hit; the
+rest are estimated from projectile paths. When the player and a wingman attack the same target at the same time, the kill cannot be guaranteed to either of them.
+See [Why kill credit is only inferred](#why-kill-credit-is-only-inferred).
 
 ### Some components may not be real targets
 
@@ -213,22 +212,25 @@ than in the game. This is a limit of the replay data.
 
 ## Why kill credit is only inferred
 
-The replay does not track kills. It stores positions, health, a destroyed flag, projectiles and, in some saves, the player's
-trigger. Credit is a reconstruction, so treat every kill as a best guess:
+The replay does not track kills. It stores positions, health, a destroyed flag, projectiles with the
+[shooter and weapon of each](FORMAT.md#fire-record-type-35), and, in some saves, the player's trigger. Credit is a
+reconstruction, so treat every kill as a best guess:
 
 - No record found says who destroyed a unit: a hit, a collision, a crash or debris can look the same.
-- The shooter is the unit nearest a projectile's first sample, so aircraft in tight formation can be confused.
-- A projectile near the victim at death may only have passed by; gun rounds do not home or explode near a target.
-- Most saves tested do not record the player's own gun rounds (the Mission 4 and 5 recordings do). Player gun kills are also
-  guessed from the trigger (where the save has it) and the nose direction.
+- Where the save logs a hit at the moment of the victim's final damage, that projectile is credited. Otherwise it is guessed from
+  the paths, and a projectile near the victim at death may only have passed by; gun rounds do not home or explode near a target.
+- The saves do not record the player's standard gun rounds, so player gun kills are guessed from the trigger (where the save has
+  it) and the nose direction.
 - Several shooters can damage one target; the credited one need not have dealt the killing damage.
 - Usable trigger data was found only in some recordings (of Missions 1, 2, 4 and 5); elsewhere only aim is used.
 - Components, collateral kills and collisions are credited by proximity and timing.
 - Some recordings end before the mission does, so later kills are missing.
 - Kills where the player's trigger was also down are marked "player also firing".
 
-Many saves also hold a record of where a missile hit and the name of what it hit. The viewer does not use it yet, it names no
-shooter, and many destructions have none; see [FORMAT.md](FORMAT.md#hit-record-type-38).
+Replays converted before the shooter and weapon were read from the save (2026-12-11) guess both; convert the `.sav` again to
+get the recorded ones.
+
+The hit records are described in [FORMAT.md](FORMAT.md#hit-record-type-38).
 
 ## What to keep in mind
 

@@ -1,8 +1,8 @@
 # Tactical replay format notes
 
-Reverse-engineered layout of `SavedVersion=32` replay saves, first investigated 2026-11-18 against ACE COMBAT 8 executable build 26002268 (Steam app 2288340) and last updated 2026-11-27. It is not an official format specification. All binary scalars are little-endian.
+Reverse-engineered layout of `SavedVersion=32` replay saves, first investigated 2026-11-18 against ACE COMBAT 8 executable build 26002268 (Steam app 2288340) and last updated 2026-12-11. It is not an official format specification. All binary scalars are little-endian.
 
-The latest pass covered 19 saves of 16 missions (M1–M6, M17 and M22–M30); all of them pass the converter's structural validation. Figures below come from those saves unless a section says otherwise.
+The pass of 2026-11-27 covered 19 saves of 16 missions (M1–M6, M17 and M22–M30); all of them pass the converter's structural validation. Figures below come from those saves unless a section says otherwise; the [fire record](#fire-record-type-35) figures are from 20 saves checked on 2026-12-11.
 
 **Mission numbers.** M*n* is the game's mission *n*, which is recorded as `MissionID` *n*+1. `MapPath` and the first entry of `StringList` use a third numbering, so always go by `MissionID`.
 
@@ -30,19 +30,17 @@ Outer properties used: `ReplayFileHeader`, `BufferSize`, `BufferFrontSize`, `Buf
 
 The decoded buffer's trailing data also names the player's loadout: `ReplayRetryData` → `LiveReplayBeginingStatus` holds `Weapon1` and `Weapon2` as `ELiveWeaponID::WID_<name>`. `add_missiles.py` prefers these names and falls back to its ID table. The same area holds checkpoint statuses (ammunition counts, and AI health and marks) that the converter does not parse.
 
-| Weapon ID | Name | Weapon ID | Name |
-| --- | --- | --- | --- |
-| 4 | 4AAM | 21 | QAAM |
-| 13 | HCAA | 24 | SASM |
-| 16 | LAAM | 26 | SFFS |
-| 17 | LACM | 27 | SOD |
-| 18 | LAGM | 28 | TLS |
-| 19 | LASM | 31 | XSDB |
-| 20 | MGP | 33 | MPBM |
-| | | 41 | IEWS |
-| | | 43 | UGBL |
+Weapon IDs are the values of the game's `ELiveWeaponID` enum, read on 2026-12-11 from the executable's reflection table (80 entries; the names are `WID_<name>`):
 
-IDs the player has carried were checked against the in-save names. Wingman-only IDs (17, 28, 33, 41) are matched to a community database's wingman weapon pairs.
+| Range | IDs |
+| --- | --- |
+| Player and general weapons | 0 NONE, 1 mg, 2 msl, 3 2aam, 4 4aam, 5 4agm, 6 6aam, 7 6agm, 8 8aam, 9 8agm, 10 eml, 11 gpb, 12 grkt, 13 hcaa, 14 hpaa, 15 hvaa, 16 laam, 17 lacm, 18 lagm, 19 lasm, 20 mgp, 21 qaam, 22 rkt, 23 saam, 24 sasm, 25 plsl, 26 sffs, 27 sod, 28 tls, 29 uav, 30 ugb, 31 xsdb, 32 faeb, 33 mpbm, 34 esm, 35 pgun, 36 msl2a, 37 msl2c, 38 msl2b, 39 msl2d, 40 ecm, 41 iews, 42 admm, 43 ugbl, 44 emlt, 45 emlb |
+| Sub-weapons and equipment | 100 tgtp, 101 uav_plsl, 102 uav_gun, 103 uav_tls, 104 sod_child, 105 sffs_child, 106 droptank |
+| AI weapons | 150 AI_gun, 151 AI_gun_emitter, 152 AI_aagun, 153 AI_aam, 154 AI_longrange_aam, 155 AI_artillery, 156 AI_bomb, 157 AI_ciws, 158 AI_laser_interceptor, 159 AI_rktl, 160 AI_sam, 161 AI_vls, 162 AI_aias_aam, 163 AI_aias_lcn, 164 AI_aias_plc, 165 AI_aias_htb, 166 AI_eml, 167 AI_eml_stonehenge, 168 AI_lpg, 169 AI_mop, 170 AI_rbr, 171 AI_utl, 172 AI_ssm, 173 AI_esm, 174 AI_flakgun, 175 AI_ecm, 176 AI_iews |
+
+The save uses these numbers in the header loadout slots. The [fire record](#fire-record-type-35) does not carry one: it names the weapon blueprint class, and no table linking class to ID has been recovered. The converter matches on the class name.
+
+**Weapon characteristics** (speed, range, damage, blast radius, homing) have not been examined. The game's asset list holds tables that by their names would carry them, none extracted: `Datatables/Information/DT_LiveWeapon`, `Datatables/Player/DT_WeaponSettings`, `Datatables/AI/NPC/Weapon/DT_NPC_Weapon`, `Datatables/Information/DT_CategoryDamageRateForPlayerDataTable` (and `ForNPC`), and the blueprints under `Blueprints/Weapons/`.
 
 | Plane ID | Aircraft | Plane ID | Aircraft |
 | --- | --- | --- | --- |
@@ -127,6 +125,8 @@ Sampling rates differ between objects: about 5 positions per second for the play
 | 25 | unit | accompanies destruction | correlated |
 | 28 | unit | damage-like values | unresolved |
 | 29 | unit | three float64 location near a destruction | correlated |
+| 35 | (names a projectile) | [fire record](#fire-record-type-35): weapon, shooter, target, projectile | correlated |
+| 36 | (flares) | names a flare blueprint | unresolved |
 | 37 | projectile | 4 bytes at spawn, often 0.0 or a time a few seconds before launch | unresolved |
 | 38 | projectile | [hit record](#hit-record-type-38): time, position, surface normal, what was hit | correlated |
 | 39 | projectile | 4 bytes | unresolved |
@@ -155,7 +155,7 @@ Other bits are unresolved. These are observations, not a native enum, and the vi
 
 Bit 4 has been seen in mask 91 (bits 0, 1, 3, 4 and 6). In M28, F-4E units carry it at about 134 s, four F-15C units spawn with it at 264 s and turn allied (mask 139) at 324 s, and a group of allied Rafale M units with Little Bee spawns with it at 1051.5 s and turns allied at about 1094 s. Bit 6 is also set in that mask, so it must not be read as "enemy" while bit 4 is set. The viewer shows these units as unidentified (yellow).
 
-Across four early sample exports, all 119 falling alive-bit events matched a type 25 record and a nearby type 29 location. Exported destruction events are marked `confidence: correlated`, and location matching uses a 0.25-second window. No record found so far names an attacker or a weapon for a destruction.
+Across four early sample exports, all 119 falling alive-bit events matched a type 25 record and a nearby type 29 location. Exported destruction events are marked `confidence: correlated`, and location matching uses a 0.25-second window. No record found so far names an attacker or a weapon for a destruction; the [fire record](#fire-record-type-35) names them for a shot, not for a kill.
 
 ## Names and strings
 
@@ -169,9 +169,8 @@ Across four early sample exports, all 119 falling alive-bit events matched a typ
 Objects with `flags == 2`, no label and no state channel are projectiles. A projectile's first sample is within a few meters of its shooter at launch. Projectile objects can linger at the impact point for several seconds, so a projectile being present is not proof that it is still flying; the converters cut each track at the first stationary segment.
 
 - **Guided and unguided.** Missiles and bombs have channel 6; gun rounds and the Moon 11 railgun slugs do not. This separates guided from unguided projectiles and nothing finer.
-- **Weapon type.** Projectile object headers are identical, and nothing found names a projectile's model or owner. The converters infer the shooter (the nearest unit to the first sample, within 60 m) and the class from the flight: acceleration means a missile, a constant speed means a gun round.
-- **A known weakness of that rule.** Among destructions the viewer credits to a gun projectile, 61 of 172 used a projectile with channel 6, which gun rounds are otherwise not observed to have. Treat those gun labels as doubtful.
-- **Player gun rounds are recorded in some saves only.** M4 and M5, both flown in the MiG-21bis, hold 1,762 and 2,804 unguided projectiles starting at the player. The other recordings hold almost none (0 to 5, which may be a neighbor's rounds). Whether the aircraft is the reason is not established.
+- **Weapon and shooter.** Projectile object headers are identical; the [fire record](#fire-record-type-35) names each one's weapon and shooter. For a projectile without a record, the converters fall back to the old inference: the shooter is the nearest unit to the first sample (within 60 m), and acceleration means a missile, a constant speed a gun round.
+- **The player's standard gun rounds are not recorded.** The large numbers of player projectiles in the M4 and M5 saves (MiG-21bis) are rounds of the MGP special weapon, which an earlier version of these notes took for the standard gun.
 
 ### Projectile channel 6
 
@@ -183,9 +182,46 @@ Channel 6 holds records of type 252, 24 bytes each: header, next (+4), previous 
 - **Chains** in M28: (2, 1, 1) occurs on 784 projectiles, 4 of them attributed to a kill; (0, 1, 1) on 266, 223 attributed; (1, 1) on 840, 75 attributed. A first record of kind 0 therefore tends to mark a missile that hit a tracked vehicle, possibly guidance or lock state.
 - Comparisons against `NamedHashToIDMap` keys and object header +8 found no matches.
 
+## Fire record (type 35)
+
+A type 35 record is written for each shot and names the weapon and who fired it. `Replay.shots()` reads it, and `attribute_kills.py` and `add_missiles.py` use it. It was not decoded before 2026-12-11, so replays converted earlier carry only inferred shooters and weapons.
+
+### Layout
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| 12 | float32 | Time in seconds |
+| 16 | int32 | -1: the record is not linked to an object this way |
+| P + 0 | float64[3] | Launch position, centimeters |
+| P + 24 | float64[3] | Apparently the launch rotation |
+| P + 48 | 16 bytes | Unresolved |
+| P + 64 | int32 | Target object ID; -1 if none |
+| P + 68 | int32 | Shooter object ID |
+| P + 72 | int32 | Projectile object ID |
+| P + 76 | uint16 | `StringList` index of the weapon blueprint path, such as `/Game/Blueprints/Weapons/MSL/Player/Hpaa/BP_plwp_hpaa_r0` |
+| P + 78 | uint16 | `StringList` index of its class, such as `BP_plwp_hpaa_r0_C` |
+
+P is the record's payload offset (24 or 32; records are 112 or 120 bytes).
+
+### Evidence
+
+75,206 records in 20 distinct saves.
+
+- **Every flying projectile has one.** All 70,251 projectile objects that move more than 10 m are named by exactly one record. Projectile objects without a record do not move.
+- **Shooter.** The ID is always an active object. The launch position is typically within 15 m of it. About 4% of shots start more than 100 m from it, mostly naval guns, vertical launchers, railguns and submunitions, whose shooter is whoever fired the parent weapon.
+- **Weapon.** The player's special weapon classes agree with the loadout in every save where one was fired.
+- **Target.** Among 448 aircraft destructions credited to a projectile that passed within 20 m, the target ID was the victim in 426.
+- **Shots without a projectile object** also have records: anti-aircraft guns, lasers, barrier pulses, ESM and blast areas.
+
+### Weapon classes
+
+The class gives the weapon family. `plwp_` classes are the player's own weapons; wingmen and other units use `wp_` ones. Suffixes such as `_a0`, `_r0` and `_f0` are variants whose meaning is not established. The standard player gun has no class in any save, and its rounds are not recorded. MGP pod rounds are (`BP_plwp_mgp_r0_C`). `attribute_kills.py` holds the mapping from class to name and to kind (`missile`, `gun`, `bomb`).
+
+Type 36 records name flare blueprints in a similar way. They are not decoded further.
+
 ## Hit record (type 38)
 
-A type 38 record marks where and when a projectile struck something or detonated. The converters and viewer **do not use it yet**.
+A type 38 record marks where and when a projectile struck something or detonated. `attribute_kills.py` uses its time and projectile ID for [kill credit](#kill-attribution-inferred).
 
 ### Layout
 
@@ -232,7 +268,7 @@ For the named-unit hits, the same damage test shifted by 0.37 s matched none.
 
 A missing record does not mean much on its own. Many guided projectiles that miss and time out have none.
 
-| Guided projectiles by inferred shooter | Hit a named unit | Hit scenery | Unnamed | No record |
+| Guided projectiles by inferred shooter (counted before the fire record was decoded) | Hit a named unit | Hit scenery | Unnamed | No record |
 | --- | --- | --- | --- | --- |
 | Player | 872 | 249 | 44 | 372 |
 | Wingmen | 348 | 547 | 148 | 745 |
@@ -252,25 +288,30 @@ The component figure is probably low partly because the name links only use hits
 
 ### Compared with the viewer's attribution
 
-For the 872 destructions with such a record, the current [attribution](#kill-attribution-inferred) chose the same projectile 761 times and another projectile from the same inferred shooter 59 times. It credited nobody 33 times, a player gun kill without a projectile 3 times, and a different or unknown shooter 16 times.
+These figures predate the use of the fire record. For the 872 destructions with such a record, the [attribution](#kill-attribution-inferred) of 2026-11-27 chose the same projectile 761 times and another projectile from the same inferred shooter 59 times. It credited nobody 33 times, a player gun kill without a projectile 3 times, and a different or unknown shooter 16 times.
 
-Separately, 82 destructions are credited to a projectile whose own hit record shows it striking a different unit at another time. The hit record names no shooter, and the shooter is still inferred from the launch position in both methods. A hit at the moment of death is also not proof that it dealt the decisive damage.
+Separately, 82 destructions are credited to a projectile whose own hit record shows it striking a different unit at another time. The hit record names no shooter; the fire record of the same projectile does. A hit at the moment of death is also not proof that it dealt the decisive damage.
 
 ## Kill attribution (inferred)
 
-`attribute_kills.py` stores `events[].attacker`. It is **experimental**: a geometric inference, not a recorded kill credit, and limited by what the save holds. In particular, weapon types are not recorded for other aircraft.
+`attribute_kills.py` stores `events[].attacker`. No kill credit is recorded. A projectile's shooter and weapon are recorded (`shooterSource: "recorded"`); which projectile destroyed a unit is decided in two steps.
 
-- The credited projectile is the one whose flight ends at the destruction, within 200 m of the victim. Flights ending within 1 s of it are preferred, closest first. The shooter must be within 60 m of the projectile's first sample.
-- Confidence is `inferred-high` for a miss under 50 m, or under 100 m when the flight ends within 0.5 s of the destruction; otherwise `inferred-low`.
+1. **Hit record** (`recorded-hit`). A [type 38](#hit-record-type-38) record within 0.1 s before (0.05 s after) the destruction whose time matches a damage record (type 24) of the victim within 2 ms. With several, the nearest to the destruction, then one whose recorded target is the victim. Over 20 saves this explains 1,829 of 2,255 credits. It shows that the projectile did damage as the unit died, not that the game credited it.
+2. **Geometry**, for the rest, as below.
+
+Rules by weapon type were tested against the hit records and not adopted. Over 1,554 destructions with a matching named hit, geometry alone chose the same shooter in 90.3%; penalising air-to-air weapons on surface targets and the reverse gave 90.0%, requiring a close miss from guns 90.5%, and preferring the recorded target 90.2%.
+
+- The credited projectile is the one whose flight ends at the destruction, within 200 m of the victim. Flights ending within 1 s of it are preferred, closest first. The victim's own shots are left out.
+- Confidence is `inferred-high` for a miss under 50 m, or under 100 m when the flight ends within 0.5 s of the destruction; otherwise `inferred-low`. It rates the match of projectile to destruction, not the shooter.
 - A flight that ended more than 2 s before the destruction is not considered, so a delayed death goes uncredited or to another projectile. One M26 cruiser was hit at 81.6 s (health 131 to 127) and destroyed 6.3 s later.
-- A lone slow gun round with no burst around it is not counted as evidence.
 - A weak match soon after, and near, another kill is relabelled `inferred-collateral` and credited to that kill's shooter.
 - A projectile is not proof of a hit: gun rounds do not home or explode near a target, and overlapping missiles, friendly fire, wreckage and collisions can all be misattributed.
-- **Player gun kills** (`inferred-aim`). A kill is credited to the player's guns when the nose pointed at the victim within 1.5 km during the 2 s before death: within 5 degrees (3 to overrule a decent projectile match), or with usable trigger data, only while the trigger was down and within 10 degrees (5 to overrule). A match that missed by under 50 m and has high confidence is never overruled. The rule exists because most saves lack the player's gun rounds. It was validated on early guns-only recordings.
+- Without a fire record, the shooter must be within 60 m of the projectile's first sample, and a lone slow gun round with no burst around it is not counted as evidence.
+- **Player gun kills** (`inferred-aim`). A kill is credited to the player's guns when the nose pointed at the victim within 1.5 km during the 2 s before death: within 5 degrees (3 to overrule a decent projectile match), or with usable trigger data, only while the trigger was down and within 10 degrees (5 to overrule). A `recorded-hit` credit, or a match that missed by under 50 m with high confidence, is never overruled. The rule exists because the player's standard gun rounds are not recorded. It was validated on early guns-only recordings.
 
 ## Missiles and bombs fired
 
-`add_missiles.py` infers, per unit, the launches in `fire`. The shooter is the unit nearest the first sample. A **bomb** is a projectile that releases children (projectiles starting away from every unit but within 60 m of another projectile in flight, or one that ended up to 0.3 s earlier): two or more make it one bomb, and the children are not counted as missiles. A falling, non-accelerating projectile released near a unit is also a bomb, and releases within 3 s form one drop. Gun rounds are deliberately not counted. A plain powered bomb with no children is counted as a missile.
+`add_missiles.py` lists, per unit, the launches in `fire`. A **bomb** is a projectile that releases children: submunitions are named by their class (`SFFS_Child_Bomb`, `SOD_Child_Bomb`) and counted under the parent whose path they start on (within 60 m, in flight or ended up to 0.3 s earlier). Two or more make it one bomb, and the children are not counted as missiles. Other bombs released within 3 s form one drop. Gun rounds are deliberately not counted.
 
 ## Player trigger (type 68)
 
@@ -283,18 +324,18 @@ A type 71 record with payload `04000000` is a press of the weapon-cycle button. 
 - With two specials the pattern is D, 3, 3: D selects the first special, the following 3s the second special and the standard weapon.
 - With one special the pattern alternates D (special) and 3 (standard).
 
-The sequence was checked by hand against one test recording, and only forward cycling has been examined. `add_missiles.py` uses it to set `missiles[].weapon` for player launches. With two specials it names launches only when the whole sequence is regular; it was irregular in M23, M24, M25 and M27 (a skipped empty weapon is one possible cause). With one special the latest press names the weapon even if the sequence is irregular.
+The sequence was checked by hand against one test recording, and only forward cycling has been examined. `add_missiles.py` uses it to set `missiles[].weapon` only for a player launch that has no [fire record](#fire-record-type-35). With two specials it names launches only when the whole sequence is regular; it was irregular in M23, M24, M25 and M27 (a skipped empty weapon is one possible cause). With one special the latest press names the weapon even if the sequence is irregular.
 
 ## Wingman weapons
 
-A wingman carries the standard missile plus the preset pair in the header slot. `add_missiles.py` names a launch only when one candidate remains: the standard missile locks within 2,000 m, an air-to-air special needs an aircraft target and a ground special a ground or ship target. The target is the unit nearest the projectile's last sample. Callsigns are not tied to slots; the wingmen present take the filled slots in object ID order, and a mission is skipped if the counts differ. All of this is inference.
+A wingman carries the standard missile plus the preset pair in the header slot. A launch with a [fire record](#fire-record-type-35) takes its weapon from that. Without one, `add_missiles.py` names it only when one candidate remains: the standard missile locks within 2,000 m, an air-to-air special needs an aircraft target and a ground special a ground or ship target. The target is the unit nearest the projectile's last sample. Callsigns are not tied to slots; the wingmen present take the filled slots in object ID order, and a mission is skipped if the counts differ. All of this is inference.
 
-## Escort UAVs, Moon 11 (inconclusive)
+## Escort UAVs, Moon 11
 
-Patterns seen in M26 and M29 only, with small samples. Nothing in the export or viewer uses them. In M26 Moon 11 is the aircraft labelled `Unknown` (not yet identified in the mission), matched by the same projectile signature, so likely but not certain.
+[Fire records](#fire-record-type-35) settle what these are: the UAVs of M26 and M29 fire a barrier pulse (`BP_wp_barrier_pulse_uavn_C`) and a swinging laser, one class against missiles and one against aircraft (`BP_SwingTLS_ForMSL_C`, `BP_SwingTLS_ForPlane_C`), and Moon 11's slugs are `BP_wp_eml_Nightmare_*`. The geometric patterns below were worked out before that, from small samples. Nothing in the export or viewer uses them. In M26 Moon 11 is the aircraft labelled `Unknown` (not yet identified in the mission), matched by the same projectile signature, so likely but not certain.
 
 - **Railgun.** Slugs at 7,300–11,900 m/s fly 2.0–2.75 s, are sampled only 2–4 times and come in salvos of three about 0.3 s apart. Two speed families recur, about 11.3–11.9 km/s and 7.3–8.1 km/s (M29: 2:31.0, 3:52.2, 5:35.1, 5:52.6; M26: 12:19.1, 12:22.1, 12:39.7, and two at 9:54). Moon 11's missiles cap at 833 m/s like other non-player missiles but fly up to 13.5 s.
-- **UAVs** (`ESCORT UAV` in M29, `UNKNOWN UAV` in M26) have no projectiles or fire records. Their state mask toggles between 67 and 75, which is bit 3.
+- **UAVs** (`ESCORT UAV` in M29, `UNKNOWN UAV` in M26) have no projectiles. Their state mask toggles between 67 and 75, which is bit 3.
 - **Possible shield.** Missiles ending 25–60 m from a UAV: M29 41 cases (38 with bit 3 clear), M26 12 cases (8 clear).
 - **Possible laser.** Missiles ending in mid-air before 7 s, at least 150 m from any unit and within 2 km of a UAV: M29 11 cases (8 with bit 3 set), M26 7 cases (7 set).
 - **Possible meaning of bit 3:** clear means shield up, set means laser active. Not proven.
@@ -322,13 +363,13 @@ state:                           [seconds, rawBitMask]
 
 `events` hold `t`, `unitId`, `type` (`destroyed` or `removed`), `source` and `confidence`; a destruction may add `position` and `recordTime`. `rawUnitEvents` hold `t`, `unitId`, `recordType` and `payloadHex`. `healthEvents` hold a correlated scalar value.
 
-Added by the later scripts (all inferred):
+Added by the later scripts (inferred, except where a fire record supplies the value):
 
 | Field | Script | Contents |
 | --- | --- | --- |
-| `events[].attacker` | `attribute_kills.py` | `unitId`, `weapon` (`missile`, `gun`, `bomb`, `collateral`), `confidence`, and the evidence: `projectileId`, `missDistance`, `launchDistance`, `impactTime`, `secondsImpactToDeath`, or for aim and collateral credits `distance`, `angleOffNose`, `triggerDown`, `replacedMatch`, `afterVictimId`, `distanceToEarlierKill`, `secondsAfter`. A credit may carry `playerFiring`. |
+| `events[].attacker` | `attribute_kills.py` | `unitId`, `weapon` (`missile`, `gun`, `bomb`, `collateral`), `weaponName` (such as `HPAA`; null without a fire record), `shooterSource` (`recorded` or `inferred`), `confidence`, and the evidence: `projectileId`, `missDistance`, `launchDistance`, `impactTime`, `secondsImpactToDeath`, or for aim and collateral credits `distance`, `angleOffNose`, `triggerDown`, `replacedMatch`, `afterVictimId`, `distanceToEarlierKill`, `secondsAfter`. A credit may carry `playerFiring`. |
 | `playerFire` | `attribute_kills.py` | `unitId`, `intervals` `[[start, end]]`, `source`; absent without usable trigger data |
-| `missiles` | `add_missiles.py` | `id`, `shooterId` (may be null), `t0`, `t1`, `track` `[[t, x, y, z]]`, optional `weapon` |
+| `missiles` | `add_missiles.py` | `id`, `shooterId` (may be null), `t0`, `t1`, `track` `[[t, x, y, z]]`, `weapon` (absent only without a fire record or a loadout match) |
 | `fire` | `add_missiles.py` | Per unit ID: `m` (missile launch times) and `b` (`[time, count]` per bomb or drop) |
 | `playerLoadout` | `add_missiles.py` | `planeId`, `spwIds`, `slots`, `presses`, `cycleRegular` |
 | `wingmanLoadouts` | `add_missiles.py` | `unitId`, `callsign`, `planeId`, `weapons` |

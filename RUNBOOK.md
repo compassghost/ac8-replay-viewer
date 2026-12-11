@@ -58,7 +58,7 @@ For a save `Replay5.sav` (adjust the path):
 ```powershell
 $sav = "$env:LOCALAPPDATA\BANDAI NAMCO Entertainment\ACE COMBAT 8\Saved\SaveGames\Replay5.sav"
 python ac8_replay.py $sav --export .\Replay5.json     # 1. convert tracks and events
-python attribute_kills.py $sav .\Replay5.json          # 2. infer who destroyed what (from projectile geometry)
+python attribute_kills.py $sav .\Replay5.json          # 2. infer which shot destroyed what (from projectile geometry)
 python add_missiles.py $sav .\Replay5.json             # 3. add projectile tracks for the Projectiles button
 python round_export.py .\Replay5.json --no-backup      # 4. shrink the file (cm / ms / 4-decimal quaternions)
 python build_index.py --default Replay5.json           # 5. regenerate replays.json (the one marked --default loads first)
@@ -179,14 +179,14 @@ repository, so it does not run on a fresh clone.
 
 ## Notes on data
 
-- Kill credit is experimental. A kill is credited to the projectile whose flight ends at the moment of destruction. Earlier hits
-  that only damaged the target, and projectile objects that merely linger after impact, do not win. Most saves lack the player's
-  own gun rounds, so player gun kills are also inferred from aim and are marked as such. Where the save has a usable trigger
-  record (recordings of Missions 1, 2, 4 and 5), such a kill needs the trigger down (or just released) and the nose within
-  10 degrees of the victim (5 degrees to overrule a decent projectile match). Without trigger data the rule is aim only: nose
-  within 5 degrees (3 degrees to overrule a decent match), over the 2 s before the kill. Full rules are in `FORMAT.md`.
-- Weapon label: a projectile that accelerates (by 15% or more over its flight) is a missile; a constant-speed one is a gun,
-  or a bomb if it is slow and falling. Some gun labels are doubtful (see `FORMAT.md`).
+- Kill credit is experimental. A kill is credited to the projectile whose logged hit matches the victim's final damage, or failing
+  that to the one whose flight ends at the moment of destruction; its shooter and weapon are read from the save. Earlier hits that only damaged the target, and projectile objects that merely linger after
+  impact, do not win. The player's standard gun rounds are not recorded, so player gun kills are inferred from aim and marked as
+  such. Where the save has a usable trigger record (recordings of Missions 1, 2, 4 and 5), such a kill needs the trigger down (or
+  just released) and the nose within 10 degrees of the victim (5 degrees to overrule a decent projectile match). Without trigger
+  data the rule is aim only: nose within 5 degrees (3 degrees to overrule a decent match), over the 2 s before the kill. Full
+  rules are in `FORMAT.md`.
+- Weapon label: the weapon blueprint in the save's fire record. Only a projectile without one is classed from its flight.
 - Slow, sparsely sampled shells (artillery) are kept for their whole flight; a projectile is only cut where it actually stops.
 - Units mounted on another unit (a ship's guns and missile cells, a tank's turret) are treated as parts of the parent: they get
   no label, kill marker or kill credit, unless **Track component kills** is on in Display Settings (it also credits AA guns, SAMs and other structures).

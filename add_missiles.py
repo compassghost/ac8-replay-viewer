@@ -2,17 +2,18 @@
 
 Projectiles are unlabeled flag==2 objects with a translation track. Guns fly ~1.5 s, missiles longer, so anything that flies for MIN_SECONDS or longer is a missile.
 Only the moving part of each track is kept: a projectile that has actually stopped (impact/expiry) is cut off there, so it
-vanishes instead of lingering. Slow, sparsely sampled shells (artillery) are still moving, so they are kept for their whole flight. The shooter is inferred as the unit nearest the
-first sample (within MAX_LAUNCH metres) - the same inference attribute_kills.py uses, not a native field.
+vanishes instead of lingering. Slow, sparsely sampled shells (artillery) are still moving, so they are kept for their whole flight.
+The shooter and weapon come from the projectile's fire record (type 35). Without one, the shooter is inferred as the unit nearest
+the first sample (within MAX_LAUNCH metres) and the kind from the flight, as attribute_kills.py does.
 
 Usage: python add_missiles.py Replay3.sav Replay3.json
-Adds doc['missiles'] = [{id, shooterId, t0, t1, track: [[t, x, y, z], ...]}] (metres, thinned to >= SAMPLE_GAP s).
+Adds doc['missiles'] = [{id, shooterId, t0, t1, weapon, track: [[t, x, y, z], ...]}] (metres, thinned to >= SAMPLE_GAP s).
 """
 import json, pathlib, re, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import ac8_replay as ac8
-from attribute_kills import projectiles, projectile_position, unit_position, in_flight, weapon_of, VEHICLE_TYPES, MAX_LAUNCH
+from attribute_kills import projectiles, projectile_position, unit_position, in_flight, kind_of, weapon_info, VEHICLE_TYPES, MAX_LAUNCH
 
 MIN_SECONDS = 2.0
 SAMPLE_GAP = 0.25
@@ -25,8 +26,10 @@ MIN_CHILDREN = 2        # a projectile that releases at least this many children
 UNIT_SNAP = 0.05        # shooters are looked up on a 50 ms grid, which gun bursts share
 
 
-def missiles(doc, projs):
+def missiles(doc, projs, shots=None):
     """Returns (missiles, fire). missiles = projectile tracks for drawing (unchanged format). fire = per-unit launch times by kind."""
+    shots = shots or {}
+    known = {u['id'] for u in doc['units']}
     units = [u for u in doc['units'] if u['tracks']['position'] and u['iconType'] in VEHICLE_TYPES]
     for u in units:
         u['_times'] = [r[0] for r in u['tracks']['position']]
@@ -54,20 +57,28 @@ def missiles(doc, projs):
         f = in_flight(rows)
         if len(f) < 2:
             continue
-        flights.append({'id': pid, 'f': f, 't0': f[0][0], 't1': f[-1][0], 'kind': weapon_of(f), 'shooter': None})
+        shot = shots.get(pid)
+        flights.append({'id': pid, 'f': f, 't0': f[0][0], 't1': f[-1][0], 'kind': kind_of(shot, f), 'shooter': None,
+                        'child': bool(shot) and 'Child_Bomb' in shot['weaponClass']})
     for x in flights:
-        s = shooter_of(x['t0'], x['f'][0][1:])
-        x['shooter'] = s[1] if s else None
+        shot = shots.get(x['id'])
+        if shot and shot['shooterId'] in known:
+            x['shooter'] = shot['shooterId']
+        else:
+            s = shooter_of(x['t0'], x['f'][0][1:])
+            x['shooter'] = s[1] if s else None
+            x['child'] = x['shooter'] is None
 
-    # Children: projectiles that start away from every unit, right on another projectile's path (SOD and similar bombs).
-    launched = [x for x in flights if x['shooter'] is not None]
+    # Children (submunitions of SOD and similar bombs): named so by their fire record, or, without one, projectiles that start away
+    # from every unit. Each is counted under the projectile whose path it starts on.
+    launched = [x for x in flights if x['shooter'] is not None and not x['child']]
     children = {}
     for o in flights:
-        if o['shooter'] is not None:
+        if not o['child']:
             continue
         best = None
         for q in launched:
-            if q['t0'] > o['t0'] + 0.05 or q['t1'] < o['t0'] - CHILD_GRACE:
+            if q['t0'] > o['t0'] + 0.05 or q['t1'] < o['t0'] - CHILD_GRACE or o['shooter'] not in (None, q['shooter']):
                 continue
             pos = projectile_position(q['f'], min(max(o['t0'], q['t0']), q['t1']))
             if not pos:
@@ -87,8 +98,7 @@ def missiles(doc, projs):
             e['b'].append([round(x['t0'], 1), len(kids)])
         elif x['kind'] == 'bomb':   # lone dropped bombs are grouped into drops below
             drops.setdefault(str(x['shooter']), []).append(x['t0'])
-        elif x['kind'] != 'gun':   # gun rounds are deliberately not counted: too many, and the player's are often not recorded
-
+        elif x['kind'] != 'gun':   # gun rounds are deliberately not counted: too many, and the player's standard gun is not recorded
             e['m'].append(round(x['t0'], 1))
     for sid, times in drops.items():   # bombs released within DROP_GAP of each other are one drop (an SFFS circle or line is one drop of N bombs; an XSDB is a drop of 1)
         e = fire.setdefault(sid, {'m': [], 'b': []})
@@ -118,8 +128,11 @@ def missiles(doc, projs):
         u.pop('_times', None)
     return sorted(result, key=lambda m: m['t0']), fire
 
-# Special-weapon IDs in the header's PlayerPlaneInfos (PlaneSWP1/2), named from user-supplied loadouts. Some are probable, not certain.
-SPW_NAMES = {16: 'LAAM', 21: 'QAAM', 24: 'SASM', 27: 'SOD', 41: 'IEWS', 4: '4AAM', 33: 'MPBM', 28: 'TLS', 17: 'LACM', 20: 'MGP', 18: 'LAGM', 19: 'LASM', 13: 'HCAA', 31: 'XSDB', 26: 'SFFS'}
+# Special-weapon IDs in the header's PlayerPlaneInfos (PlaneSWP1/2): values of the game's ELiveWeaponID enum (see FORMAT.md).
+SPW_NAMES = {3: '2AAM', 4: '4AAM', 5: '4AGM', 6: '6AAM', 7: '6AGM', 8: '8AAM', 9: '8AGM', 10: 'EML', 11: 'GPB', 12: 'GRKT', 13: 'HCAA',
+             14: 'HPAA', 15: 'HVAA', 16: 'LAAM', 17: 'LACM', 18: 'LAGM', 19: 'LASM', 20: 'MGP', 21: 'QAAM', 22: 'RKT', 23: 'SAAM', 24: 'SASM',
+             25: 'PLSL', 26: 'SFFS', 27: 'SOD', 28: 'TLS', 29: 'UAV', 30: 'UGB', 31: 'XSDB', 32: 'FAEB', 33: 'MPBM', 34: 'ESM', 40: 'ECM',
+             41: 'IEWS', 42: 'ADMM', 43: 'UGBL', 44: 'EMLT', 45: 'EMLB'}
 STANDARD_WEAPON = 'MSL'
 CYCLE_PAIR = {'001df547': 'D', '0013f547': '3'}   # type 69 value that comes with each type 71 weapon-cycle press
 
@@ -273,29 +286,29 @@ def main():
     sav, js = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     doc = json.loads(js.read_text(encoding='utf-8'))
     replay = ac8.Replay(sav)
-    doc['missiles'], doc['fire'] = missiles(doc, projectiles(replay))
+    shots = replay.shots()
+    doc['missiles'], doc['fire'] = missiles(doc, projectiles(replay), shots)
     doc.pop('playerLoadout', None)
     loadout = label_player_weapons(doc, replay.outer.get('ReplayFileHeader'), doc['missiles'], saved_loadout_names(replay))
     if loadout:
         doc['playerLoadout'] = loadout
-        note = 'missiles[].weapon names the weapon of a player launch, inferred from the weapon-cycle presses (record types 71/69) and the header SPW IDs'
-        if note not in doc.setdefault('warnings', []):
-            doc['warnings'].append(note)
     doc.pop('wingmanLoadouts', None)
     wingmen = label_wingman_weapons(doc, replay.outer.get('ReplayFileHeader'), doc['missiles'])
     if wingmen:
         doc['wingmanLoadouts'] = wingmen
-        note = 'wingmanLoadouts[] list each wingman\'s preset weapons from its airframe; missiles[].weapon is set for a wingman launch only when range and target type leave a single candidate'
-        if note not in doc.setdefault('warnings', []):
-            doc['warnings'].append(note)
-    for note in ('missiles[] are projectile objects alive >= 2 s; shooterId is inferred from launch position',
-                 'fire{} counts missiles (m) and bombs (b: [time, children]) launched per unit, inferred from launch position; gun rounds are not counted'):
-        if note not in doc.setdefault('warnings', []):
-            doc['warnings'].append(note)
+    for m in doc['missiles']:   # the recorded weapon replaces anything the loadout rules above inferred
+        if m['id'] in shots:
+            m['weapon'] = weapon_info(shots[m['id']]['weaponClass'])[1]
+    # Drop the notes earlier versions wrote before adding the current one.
+    stale = ('missiles[] are projectile objects', 'missiles[].weapon names', 'wingmanLoadouts[] list', 'fire{} counts')
+    doc['warnings'] = [w for w in doc.get('warnings', []) if not w.startswith(stale)] + [
+        'missiles[] are projectile objects: missiles, bombs and anything flying >= 2 s. shooterId and weapon come from the fire record (type 35); where one is missing they are inferred',
+        'fire{} counts missiles (m) and bombs (b: [time, children]) launched per unit; gun rounds are not counted']
     js.write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')), encoding='utf-8', newline='')
     attributed = sum(1 for m in doc['missiles'] if m['shooterId'] is not None)
+    recorded = sum(1 for m in doc['missiles'] if m['id'] in shots)
     bombs = sum(len(e['b']) for e in doc['fire'].values()); kids = sum(c for e in doc['fire'].values() for _, c in e['b'])
-    print(f'{js.name}: {len(doc["missiles"])} missiles ({attributed} with inferred shooter); fire: {sum(len(e["m"]) for e in doc["fire"].values())} missiles, {bombs} bombs ({kids} submunitions)')
+    print(f'{js.name}: {len(doc["missiles"])} missiles ({attributed} with a shooter, {recorded} from fire records); fire: {sum(len(e["m"]) for e in doc["fire"].values())} missiles, {bombs} bombs ({kids} submunitions)')
 
 
 if __name__ == '__main__':
